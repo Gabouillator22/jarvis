@@ -20,7 +20,7 @@ export class ElevenLabsTts implements TextToSpeech {
     const res = await this.f(`https://api.elevenlabs.io/v1/text-to-speech/${voice}/stream?output_format=mp3_44100_64`, {
       method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
       headers: { 'xi-api-key': this.config.env.ELEVENLABS_API_KEY!, 'content-type': 'application/json' },
-      body: JSON.stringify({ text, model_id: 'eleven_flash_v2_5', language_code: 'fr' }),
+      body: JSON.stringify({ text, model_id: 'eleven_flash_v2_5' }),
     });
     if (!res.ok) {
       if ([401, 402, 429].includes(res.status)) this.notice = `ElevenLabs indisponible (${res.status}) : voix du navigateur.`;

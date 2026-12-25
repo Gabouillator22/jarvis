@@ -4,7 +4,8 @@ import { tool, type ConnectorFactory } from '../types.js';
 const factory: ConnectorFactory = ({ env, fetch }) => {
   const token = env.AIRTABLE_TOKEN;
   const bases = (env.AIRTABLE_BASE_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  const baseId = z.string().refine((v) => bases.includes(v), `Base non autorisée. Bases listées : ${bases.join(', ')}`);
+  // Liste vide : le jeton Airtable est lui-même limité aux bases choisies.
+  const baseId = z.string().regex(/^app\w+$/).refine((v) => !bases.length || bases.includes(v), `Base non autorisée. Bases listées : ${bases.join(', ')}`);
   const table = z.string().min(1).max(100);
   const recordId = z.string().regex(/^rec[\w]+$/);
   async function api(path: string, init: { method?: string; body?: unknown } = {}): Promise<any> {
@@ -24,11 +25,16 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
   return {
     id: 'airtable',
     label: 'CRM',
-    missing: [...(token ? [] : ['AIRTABLE_TOKEN']), ...(bases.length ? [] : ['AIRTABLE_BASE_IDS'])],
-    probe: async () => { await api(`meta/bases/${bases[0]}/tables`); },
+    missing: token ? [] : ['AIRTABLE_TOKEN'],
+    probe: async () => { await api(bases[0] ? `meta/bases/${bases[0]}/tables` : 'meta/bases'); },
     tools: [
       tool({
-        name: 'crm_tables', level: 0, description: `Tables et champs du CRM Airtable. Bases : ${bases.join(', ')}`,
+        name: 'crm_bases', level: 0, description: 'Bases Airtable accessibles (identifiant et nom).',
+        input: z.object({}),
+        run: async () => ({ data: (await api('meta/bases')).bases.filter((b: any) => !bases.length || bases.includes(b.id)).map((b: any) => ({ baseId: b.id, nom: b.name })) }),
+      }),
+      tool({
+        name: 'crm_tables', level: 0, description: 'Tables et champs d’une base du CRM Airtable.',
         input: z.object({ baseId }),
         run: async (a) => ({ data: (await api(`meta/bases/${a.baseId}/tables`)).tables.map((t: any) => ({ nom: t.name, champs: t.fields.map((f: any) => ({ nom: f.name, type: f.type, choix: f.options?.choices?.map((c: any) => c.name) })) })) }),
       }),

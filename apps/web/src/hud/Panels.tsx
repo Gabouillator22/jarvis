@@ -7,7 +7,7 @@ const when = (iso: string) => {
 };
 const DONE: Record<string, string> = { done: 'fait', failed: 'échec', rejected: 'refusée', undone: 'annulée', executing: 'en cours', approved: 'en cours' };
 
-export function TopBar({ onPanels }: { onPanels: () => void }) {
+export function TopBar({ onPanels, onConnections }: { onPanels: () => void; onConnections: () => void }) {
   const status = useStore((s) => s.status);
   const connected = useStore((s) => s.connected);
   return (
@@ -32,6 +32,7 @@ export function TopBar({ onPanels }: { onPanels: () => void }) {
           </span>
         </>
       )}
+      <button className="connections-toggle" onClick={onConnections}>Connexions</button>
       <button className="panels-toggle" onClick={onPanels}>Infos</button>
     </header>
   );

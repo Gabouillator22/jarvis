@@ -28,6 +28,16 @@ export interface Action {
 
 export interface Memory { id: number; content: string; type: string; source: string; confidence: number; createdAt: string }
 
+export interface Connection {
+  id: string;
+  label: string;
+  help: string;
+  url?: string;
+  oauth?: 'google';
+  connected: boolean;
+  fields: { env: string; label: string; secret: boolean; set: boolean }[];
+}
+
 export interface ConnectorStatus { id: string; label: string; state: 'ok' | 'error' | 'off'; detail?: string }
 
 export interface Status {

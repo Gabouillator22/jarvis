@@ -12,7 +12,7 @@ const port = 53682;
 const redirect = `http://127.0.0.1:${port}`;
 const state = randomBytes(16).toString('hex');
 const verifier = randomBytes(48).toString('base64url');
-const scope = ['gmail.readonly', 'gmail.compose', 'calendar.events'].map((s) => `https://www.googleapis.com/auth/${s}`).join(' ');
+const scope = ['gmail.readonly', 'gmail.compose', 'calendar.events', 'drive.readonly'].map((s) => `https://www.googleapis.com/auth/${s}`).join(' ');
 const url = `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
   client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: 'code', scope, state,
   access_type: 'offline', prompt: 'consent', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',

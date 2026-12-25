@@ -19,6 +19,9 @@ export class Telegram {
   private sent = new Map<string, string>();
   private fromTelegram = false;
 
+  private generation = 0;
+  private wired = false;
+
   constructor(private d: TelegramDeps) {}
   ready() { return Boolean(this.d.token && this.d.ownerId); }
 
@@ -81,19 +84,34 @@ export class Telegram {
 
   start() {
     if (!this.ready()) return;
+    const generation = ++this.generation;
+    this.stopped = false;
+    void this.poll(generation);
+    if (this.wired) return;
+    this.wired = true;
     this.d.gateway.on('action', (a: Action) => void this.card(a).catch((e) => console.error(e.message)));
     this.d.conversation.on('broadcast', (m: ServerMessage) => {
       // Les tâches planifiées arrivent sur Telegram quand aucune page n'est ouverte.
       if (m.t === 'message' && m.message.channel === 'schedule' && m.message.role === 'assistant' && !this.d.pageOpen()) void this.send(m.message.text).catch(() => {});
     });
-    void this.poll();
   }
-  stop() { this.stopped = true; }
+  stop() { this.stopped = true; this.generation++; }
 
-  private async poll() {
-    while (!this.stopped) {
+  /** Nouveau jeton saisi dans le menu Connexions. */
+  configure(token?: string, ownerId?: string) {
+    if (token === this.d.token && ownerId === this.d.ownerId) return;
+    this.stop();
+    this.d.token = token;
+    this.d.ownerId = ownerId;
+    this.offset = 0;
+    this.start();
+  }
+
+  private async poll(generation: number) {
+    while (!this.stopped && generation === this.generation) {
       try {
         const updates = await this.api('getUpdates', { offset: this.offset, timeout: 30, allowed_updates: ['message', 'callback_query'] }, 40_000);
+        if (generation !== this.generation) return;
         for (const update of updates) {
           this.offset = update.update_id + 1;
           // Sans attendre : un bouton doit répondre même pendant un tour.

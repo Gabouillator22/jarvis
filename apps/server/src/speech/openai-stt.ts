@@ -19,6 +19,7 @@ export class OpenAiStt implements SpeechToText {
     form.set('model', this.config.env.JARVIS_STT_MODEL || 'gpt-transcribe');
     // gpt-transcribe attend languages[] (et refuse language).
     form.append('languages[]', 'fr');
+    form.append('languages[]', 'en');
     const res = await this.f('https://api.openai.com/v1/audio/transcriptions', {
       method: 'POST', headers: { authorization: `Bearer ${this.config.env.OPENAI_API_KEY}` }, body: form,
       signal: AbortSignal.any([AbortSignal.timeout(20_000), ...(signal ? [signal] : [])]),

@@ -1,6 +1,7 @@
 import type { OrbState } from '@jarvis/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Chat } from './hud/Chat';
+import { ConnectionsMenu } from './hud/Connections';
 import { LeftPanel, RightPanel, TopBar } from './hud/Panels';
 import { createOrb, ORB_STATES, type Orb } from './scene/orb';
 import { connect, orbInputs, orbState, useStore } from './store';
@@ -66,6 +67,7 @@ function Login({ onDone }: { onDone: () => void }) {
 export function App() {
   const [authed, setAuthed] = useState<boolean>();
   const [panels, setPanels] = useState(false);
+  const [connections, setConnections] = useState(() => new URLSearchParams(location.search).has('connexions'));
   const started = useRef(false);
 
   useEffect(() => { fetch('/api/session').then((r) => r.json()).then((r) => setAuthed(r.authed)).catch(() => setAuthed(true)); }, []);
@@ -77,11 +79,12 @@ export function App() {
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
   return (
     <main className={`app ${panels ? 'show-panels' : ''}`}>
-      <TopBar onPanels={() => setPanels((p) => !p)} />
+      <TopBar onPanels={() => setPanels((p) => !p)} onConnections={() => setConnections(true)} />
       <OrbView />
       <LeftPanel />
       <RightPanel />
       <Chat />
+      {connections && <ConnectionsMenu onClose={() => setConnections(false)} />}
     </main>
   );
 }

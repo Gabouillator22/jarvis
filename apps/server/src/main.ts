@@ -1,13 +1,17 @@
 import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildApp } from './app.js';
 import { ApiBrain } from './brain/api.js';
 import { CodexBrain } from './brain/codex.js';
 import type { Brain } from './brain/types.js';
-import { loadConfig } from './config.js';
+import { loadConfig, root } from './config.js';
+import { Connections } from './connections.js';
 import { Conversation } from './conversation.js';
 import { Costs } from './costs.js';
 import { openDb } from './db.js';
 import { Gateway } from './gateway/gateway.js';
+import { GoogleOAuth } from './google-oauth.js';
 import { loadConnectors } from './gateway/load.js';
 import { Memories } from './memory.js';
 import { instructions } from './persona.js';
@@ -20,7 +24,13 @@ const config = loadConfig();
 const db = openDb(config.dbPath, config.migrationsDir);
 const costs = new Costs(db, config.prices);
 const memories = new Memories(db);
-const gateway = new Gateway(db, await loadConnectors({ config, env: config.env, memories, fetch }));
+// Profil de départ, fourni hors git : l'entretien le remplace ensuite.
+const seed = join(root, 'apps/server/profile.seed.md');
+if (!existsSync(config.profilePath) && existsSync(seed)) copyFileSync(seed, config.profilePath);
+// Avant les connecteurs : les clés saisies dans la page complètent l'environnement.
+const connections = new Connections(config.dataDir, config.env);
+const connectorDeps = { config, env: config.env, memories, fetch };
+const gateway = new Gateway(db, await loadConnectors(connectorDeps));
 const mcpToken = randomBytes(32).toString('hex');
 const brain: Brain = config.brain === 'api'
   ? new ApiBrain(config, costs, () => instructions(config))
@@ -30,7 +40,17 @@ const tts = new ElevenLabsTts(config, costs);
 const conversation = new Conversation(db, brain, gateway, memories, tts, config.tz);
 let pageCount = () => 0;
 const telegram = new Telegram({ token: config.env.TELEGRAM_BOT_TOKEN, ownerId: config.env.TELEGRAM_OWNER_ID, conversation, gateway, pageOpen: () => pageCount() > 0 });
-const { app, clientCount } = await buildApp({ config, brain, conversation, gateway, memories, costs, stt, tts, mcpToken, telegram: () => telegram.ready() });
+const reload = async () => {
+  gateway.load(await loadConnectors(connectorDeps));
+  tts.notice = undefined;
+  telegram.configure(config.env.TELEGRAM_BOT_TOKEN, config.env.TELEGRAM_OWNER_ID);
+  await gateway.probe();
+  // Le cerveau redémarre pour voir la nouvelle liste d'outils.
+  brain.close();
+  brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
+};
+const oauth = new GoogleOAuth(config.env);
+const { app, clientCount } = await buildApp({ config, brain, conversation, gateway, memories, costs, stt, tts, mcpToken, telegram: () => telegram.ready(), connections, oauth, reload });
 pageCount = clientCount;
 
 // Boucle locale uniquement : l'accès distant passe par tailscale serve.
@@ -39,7 +59,7 @@ console.log(`Jarvis écoute sur http://127.0.0.1:${config.port}`);
 void gateway.probe();
 brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
 telegram.start();
-const scheduler = new Scheduler(db, gateway, conversation, brain, config.tz);
+const scheduler = new Scheduler(db, gateway, conversation, brain, config.tz, undefined, Number(config.env.JARVIS_WATCH_MINUTES ?? 30));
 if (config.scheduler) scheduler.start();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

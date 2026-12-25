@@ -83,10 +83,12 @@ export class Player {
     return new Promise<void>((resolve) => {
       if (generation !== this.generation || !('speechSynthesis' in window)) return resolve();
       const utterance = new SpeechSynthesisUtterance(text);
-      const french = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('fr'));
-      const voice = french.find((v) => /thomas|daniel|nicolas|henri|paul/i.test(v.name)) ?? french[0];
+      const french = /[éèêàçù]|\b(je|vous|monsieur|le|la|les|une?|est|pas)\b/i.test(text);
+      const lang = french ? 'fr' : 'en-GB';
+      const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith(lang));
+      const voice = voices.find((v) => (french ? /thomas|nicolas|henri|paul/i : /daniel|arthur|george|ryan|male/i).test(v.name)) ?? voices[0];
       if (voice) utterance.voice = voice;
-      utterance.lang = 'fr-FR';
+      utterance.lang = french ? 'fr-FR' : 'en-GB';
       utterance.pitch = 0.85;
       utterance.rate = 1.05;
       let finished = false;

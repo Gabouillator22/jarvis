@@ -27,5 +27,10 @@ export function googleClient(env: NodeJS.ProcessEnv, f: typeof fetch) {
     if (!res.ok) throw new Error(`Google ${res.status} : ${body.error?.message ?? ''}`);
     return body;
   }
-  return { missing, api };
+  async function text(url: string): Promise<string> {
+    const res = await f(url, { headers: { authorization: `Bearer ${await access()}` }, signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`Google ${res.status}`);
+    return res.text();
+  }
+  return { missing, api, text };
 }

@@ -10,3 +10,4 @@ data/
 release/
 apps/web/public/ort/
 voix/
+apps/server/profile.seed.md

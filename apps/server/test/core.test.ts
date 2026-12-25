@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { buildApp } from '../src/app.js';
 import { backup, restore } from '../src/backup.js';
+import { Connections } from '../src/connections.js';
+import { GoogleOAuth } from '../src/google-oauth.js';
 import { CodexBrain } from '../src/brain/codex.js';
 import { modeFor } from '../src/conversation.js';
 import { openDb } from '../src/db.js';
@@ -106,7 +108,7 @@ describe('cerveau app-server', () => {
 describe('page : accès', () => {
   it('origine, hôte, code d’accès, MCP protégé', async () => {
     const w = await world(undefined, { env: { JARVIS_ACCESS_CODE: 'code-secret-de-test', JARVIS_PORT: '3399' } });
-    const { app } = await buildApp({ ...w, stt: new OpenAiStt(w.config, w.costs), mcpToken: 'm', telegram: () => false });
+    const { app } = await buildApp({ ...w, stt: new OpenAiStt(w.config, w.costs), mcpToken: 'm', telegram: () => false, connections: new Connections(w.config.dataDir, w.env), oauth: new GoogleOAuth(w.env), reload: async () => {} });
     await app.listen({ host: '127.0.0.1', port: 3399 });
     const origin = 'http://localhost:3399';
     const open = (headers: Record<string, string>) => new Promise<string>((resolve) => {

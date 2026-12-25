@@ -49,3 +49,11 @@ Les sauvegardes restent sur le VPS : garder une copie de la clé ailleurs.
 
 Modèles : `JARVIS_MODEL_FAST`, `JARVIS_MODEL_DEEP`. Prix et plafonds : `apps/server/prices.json`. Repli API (désactivé) : `JARVIS_BRAIN=api`. Mode Live : interface seule, désactivé (`live.ts`).
 Le modèle openWakeWord `hey_jarvis` est sous licence CC BY-NC-SA 4.0 : usage personnel seulement.
+
+## Menu Connexions
+
+Bouton « Connexions » dans la page : Google (Gmail, Agenda, Drive), GitHub, Airtable, Notion, Endurance, Stripe (lecture seule), Telegram, OpenAI, ElevenLabs. Les clés sont écrites dans `connections.json` (mode 600) sur le serveur, ne reviennent jamais au navigateur et ne sont pas dans la sauvegarde. Sans code d'accès, tout appareil du tailnet et tout programme du VPS peut les remplacer.
+
+## Initiative
+
+Brief, relances, garde-fou argent, bilan, fiche avant appel, et veille toutes les 30 min entre 8 h et 22 h (mails importants, GitHub). Le modèle n'est appelé que s'il y a du nouveau. `JARVIS_WATCH_MINUTES=0` coupe la veille.

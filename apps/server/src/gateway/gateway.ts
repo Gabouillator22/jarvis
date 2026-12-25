@@ -29,8 +29,20 @@ export class Gateway extends EventEmitter {
   /** Vrai dès qu'un contenu tiers a été lu pendant le tour en cours. */
   private tainted = false;
 
-  constructor(private db: DB, readonly connectors: Connector[]) {
+  connectors: Connector[] = [];
+
+  constructor(private db: DB, connectors: Connector[]) {
     super();
+    this.load(connectors);
+    // Une exécution interrompue par un arrêt n'est jamais rejouée.
+    db.prepare("update actions set status='failed', result='Interrompue, à vérifier à la main', updated_at=? where status in ('approved','executing')").run(now());
+  }
+
+  /** Remplace les connecteurs, au démarrage ou après un changement dans le menu Connexions. */
+  load(connectors: Connector[]) {
+    this.connectors = connectors;
+    this.tools.clear();
+    this.health.clear();
     for (const connector of connectors) {
       const off = connector.missing.length > 0;
       this.health.set(connector.id, { id: connector.id, label: connector.label, state: off ? 'off' : 'ok', detail: off ? `manque ${connector.missing.join(', ')}` : undefined });
@@ -40,8 +52,7 @@ export class Gateway extends EventEmitter {
         this.tools.set(t.name, { tool: t, connector });
       }
     }
-    // Une exécution interrompue par un arrêt n'est jamais rejouée.
-    db.prepare("update actions set status='failed', result='Interrompue, à vérifier à la main', updated_at=? where status in ('approved','executing')").run(now());
+    this.emit('health');
   }
 
   beginTurn() { this.tainted = false; }

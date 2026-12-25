@@ -7,6 +7,8 @@ import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import type { Brain } from './brain/types.js';
 import type { Config } from './config.js';
+import type { Connections } from './connections.js';
+import type { GoogleOAuth } from './google-oauth.js';
 import type { Conversation } from './conversation.js';
 import type { Costs } from './costs.js';
 import { dashboard } from './dashboard.js';
@@ -26,6 +28,10 @@ export interface AppDeps {
   tts: TextToSpeech;
   mcpToken: string;
   telegram: () => boolean;
+  connections: Connections;
+  oauth: GoogleOAuth;
+  /** Recharge connecteurs, Telegram et cerveau après un changement de clé. */
+  reload: () => Promise<void>;
 }
 
 const clientMessage = z.discriminatedUnion('t', [
@@ -111,6 +117,44 @@ export async function buildApp(d: AppDeps) {
     const secure = req.headers.origin!.startsWith('https:') ? '; Secure' : '';
     reply.header('set-cookie', `jarvis=${cookieValue()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`);
     return { ok: true };
+  });
+
+  // Menu Connexions : les clés entrent, aucune ne ressort.
+  const apply = () => d.reload().then(pushStatus).catch((e: Error) => console.error(`Rechargement : ${e.message}`));
+  const guarded = async (req: FastifyRequest, reply: any) => {
+    if (!originOk(req)) return reply.code(403).send({ error: 'origine refusée' });
+    if (!authed(req)) return reply.code(401).send({ error: 'non autorisé' });
+  };
+  const view = () => ({ connections: d.connections.list(), connectors: d.gateway.statuses() });
+  app.get('/api/connections', async (req, reply) => (authed(req) ? view() : reply.code(401).send({ error: 'non autorisé' })));
+  app.post<{ Params: { id: string } }>('/api/connections/:id', { preHandler: guarded }, async (req, reply) => {
+    const values = z.record(z.string(), z.string()).safeParse((req.body as any)?.values);
+    try {
+      if (!values.success) throw new Error('Valeurs invalides');
+      d.connections.set(req.params.id, values.data);
+    } catch (e) {
+      return reply.code(400).send({ error: (e as Error).message });
+    }
+    await apply();
+    return view();
+  });
+  app.delete<{ Params: { id: string } }>('/api/connections/:id', { preHandler: guarded }, async (req, reply) => {
+    try { d.connections.remove(req.params.id); } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+    await apply();
+    return view();
+  });
+  app.post('/api/oauth/google/start', { preHandler: guarded }, async (req, reply) => {
+    try { return { url: d.oauth.start(req.headers.origin!) }; } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+  });
+  // Retour de Google : navigation sans Origin, protégée par le `state` à usage unique.
+  app.get<{ Querystring: { state?: string; code?: string } }>('/api/oauth/google/callback', async (req, reply) => {
+    try {
+      d.connections.setToken('GOOGLE_REFRESH_TOKEN', await d.oauth.finish(String(req.query.state ?? ''), String(req.query.code ?? '')));
+    } catch (e) {
+      return reply.code(400).type('text/plain; charset=utf-8').send((e as Error).message);
+    }
+    await apply();
+    return reply.redirect('/?connexions=1');
   });
 
   mountMcp(app, d.gateway, d.mcpToken);

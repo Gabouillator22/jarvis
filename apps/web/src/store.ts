@@ -63,13 +63,22 @@ player.onIdle = () => {
   mic?.listener.openFollowup();
 };
 
+/** Alerte du système quand Jarvis prend l'initiative et que la page est en arrière-plan. */
+function notify(text: string) {
+  if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try { new Notification('Jarvis', { body: text.split('---')[0]!.trim().slice(0, 180), icon: '/icon-192.png' }); } catch { /* mobile : passer par Telegram */ }
+}
+
 function handle(m: ServerMessage) {
   switch (m.t) {
     case 'snapshot':
       set({ messages: m.messages, actions: m.actions, memories: m.memories, status: m.status, dashboard: m.dashboard, serverState: m.state });
       break;
     case 'state': set({ serverState: m.state }); break;
-    case 'message': set((s) => ({ messages: upsert(s.messages, m.message) })); break;
+    case 'message':
+      set((s) => ({ messages: upsert(s.messages, m.message) }));
+      if (m.message.channel === 'schedule' && m.message.role === 'assistant') notify(m.message.text);
+      break;
     case 'delta': set((s) => {
       const current = s.messages.find((x) => x.id === m.id) ?? { id: m.id, role: 'assistant' as const, channel: 'text' as const, text: '', createdAt: new Date().toISOString() };
       return { messages: upsert(s.messages, { ...current, text: current.text + m.text }) };
