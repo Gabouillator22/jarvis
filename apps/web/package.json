@@ -1,0 +1,1 @@
+{"name":"@jarvis/web","version":"0.1.0","type":"module","scripts":{"dev":"vite","build":"vite build"},"dependencies":{"@jarvis/shared":"^0.1.0","onnxruntime-web":"^1.31.1","react":"^19.3.1","react-dom":"^19.3.1","three":"^0.188.0","zustand":"^5.1.1"}}
