@@ -1,0 +1,191 @@
+import type { Action, ChatMessage, ClientMessage, Dashboard, Memory, OrbState, ServerMessage, Status } from '@jarvis/shared';
+import { create } from 'zustand';
+import { Player } from './voice/player';
+import type { Mic } from './voice/mic';
+import { encodeWav } from './voice/wakeword';
+
+interface State {
+  connected: boolean;
+  serverState: OrbState;
+  listening: boolean;
+  speaking: boolean;
+  micOn: boolean;
+  micBusy: boolean;
+  muted: boolean;
+  messages: ChatMessage[];
+  actions: Action[];
+  memories: Memory[];
+  status?: Status;
+  dashboard?: Dashboard;
+  tools: Record<string, string>;
+  error?: string;
+}
+
+const readMuted = () => { try { return localStorage.getItem('jarvis.muted') === '1'; } catch { return false; } };
+
+export const useStore = create<State>(() => ({
+  connected: false, serverState: 'idle', listening: false, speaking: false, micOn: false, micBusy: false,
+  muted: readMuted(), messages: [], actions: [], memories: [], tools: {},
+}));
+const set = useStore.setState;
+
+export const player = new Player();
+let mic: Mic | undefined;
+let socket: WebSocket | undefined;
+let retry = 0;
+let speechEnd = 0;
+
+export function orbState(s: State): OrbState {
+  if (s.listening) return 'listening';
+  if (s.speaking) return 'speaking';
+  if (s.serverState === 'working' || s.serverState === 'thinking') return s.serverState;
+  if (s.actions.some((a) => a.status === 'proposed')) return 'confirm';
+  return s.serverState === 'error' ? 'error' : 'idle';
+}
+
+export function send(message: ClientMessage) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  else set({ error: 'Connexion perdue, je me reconnecte.' });
+}
+
+const upsert = <T extends { id: unknown }>(list: T[], item: T, front = false) => {
+  const i = list.findIndex((x) => x.id === item.id);
+  if (i >= 0) return list.map((x) => (x.id === item.id ? item : x));
+  return front ? [item, ...list] : [...list, item];
+};
+
+player.onStart = (messageId) => {
+  if (speechEnd) { send({ t: 'audio_started', messageId, ms: performance.now() - speechEnd }); speechEnd = 0; }
+};
+player.onSpeaking = () => set({ speaking: true });
+player.onIdle = () => {
+  set({ speaking: false });
+  mic?.listener.openFollowup();
+};
+
+function handle(m: ServerMessage) {
+  switch (m.t) {
+    case 'snapshot':
+      set({ messages: m.messages, actions: m.actions, memories: m.memories, status: m.status, dashboard: m.dashboard, serverState: m.state });
+      break;
+    case 'state': set({ serverState: m.state }); break;
+    case 'message': set((s) => ({ messages: upsert(s.messages, m.message) })); break;
+    case 'delta': set((s) => {
+      const current = s.messages.find((x) => x.id === m.id) ?? { id: m.id, role: 'assistant' as const, channel: 'text' as const, text: '', createdAt: new Date().toISOString() };
+      return { messages: upsert(s.messages, { ...current, text: current.text + m.text }) };
+    }); break;
+    case 'action': set((s) => ({ actions: upsert(s.actions, m.action, true) })); break;
+    case 'memories': set({ memories: m.memories }); break;
+    case 'status': set({ status: m.status }); break;
+    case 'dashboard': set({ dashboard: m.dashboard }); break;
+    case 'tool': set((s) => {
+      const tools = { ...s.tools };
+      if (m.phase === 'start') tools[m.callId] = m.connector;
+      else delete tools[m.callId];
+      return { tools };
+    }); break;
+    case 'audio': if (!useStore.getState().muted) player.audio(m.messageId, m.seq, m.data); break;
+    case 'say': if (!useStore.getState().muted) player.say(m.messageId, m.seq, m.text); break;
+    case 'stop_audio': player.stop(); set({ speaking: false }); break;
+    case 'error': set({ error: m.message }); break;
+  }
+}
+
+export function connect() {
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  socket = ws;
+  ws.onopen = () => {
+    retry = 0;
+    set({ connected: true, error: undefined, tools: {} });
+    send({ t: 'mute', value: useStore.getState().muted });
+  };
+  ws.onmessage = (e) => handle(JSON.parse(e.data as string) as ServerMessage);
+  ws.onclose = () => {
+    set({ connected: false });
+    setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
+  };
+}
+
+export function sendText(text: string) {
+  player.unlock();
+  interrupt();
+  send({ t: 'text', text });
+}
+
+export function interrupt() {
+  const s = useStore.getState();
+  if (!s.speaking && s.serverState !== 'thinking' && s.serverState !== 'working') return;
+  player.stop();
+  set({ speaking: false });
+  send({ t: 'interrupt' });
+}
+
+export function toggleMute() {
+  const muted = !useStore.getState().muted;
+  try { localStorage.setItem('jarvis.muted', muted ? '1' : '0'); } catch { /* stockage indisponible */ }
+  if (muted) player.stop();
+  else player.unlock();
+  set({ muted, speaking: muted ? false : useStore.getState().speaking });
+  send({ t: 'mute', value: muted });
+}
+
+export async function enableMic() {
+  if (mic || useStore.getState().micBusy) return;
+  set({ micBusy: true });
+  player.unlock();
+  try {
+    // Chargé à la demande : le moteur ONNX pèse plusieurs Mo.
+    const { startMic } = await import('./voice/mic');
+    mic = await startMic({
+      wake: () => { player.beep(); send({ t: 'wake' }); },
+      captureStart: () => { interrupt(); set({ listening: true, error: undefined }); },
+      utterance: (chunks) => {
+        speechEnd = performance.now() - (mic?.listener.silenceMs ?? 600);
+        set({ listening: false, serverState: 'thinking' });
+        if (socket?.readyState === WebSocket.OPEN) socket.send(encodeWav(chunks));
+      },
+      cancelled: () => set({ listening: false }),
+    }, () => player.speaking);
+    set({ micOn: true });
+  } catch (e) {
+    set({ error: `Micro indisponible : ${(e as Error).message}` });
+  } finally {
+    set({ micBusy: false });
+  }
+}
+
+/** Bouton « parler » : téléphone verrouillé ou wake word manqué. */
+export async function pushToTalk() {
+  await enableMic();
+  if (!mic) return;
+  if (mic.listener.phase === 'capture') mic.listener.finish();
+  else { player.stop(); mic.listener.start('button'); send({ t: 'wake' }); }
+}
+
+/** Entrées audio de l'orbe, lues à chaque image sans passer par React. */
+const waveform = new Uint8Array(512);
+const spectrum = new Uint8Array(256);
+const activeAnalyser = () => {
+  const s = useStore.getState();
+  return s.listening ? mic?.analyser : s.speaking ? player.analyser : undefined;
+};
+export const orbInputs = {
+  level: () => {
+    const analyser = activeAnalyser();
+    if (!analyser) return 0;
+    analyser.getByteTimeDomainData(waveform);
+    let sum = 0;
+    for (const v of waveform) sum += ((v - 128) / 128) ** 2;
+    return Math.max(Math.min(1, Math.sqrt(sum / waveform.length) * 4), useStore.getState().speaking ? player.synthLevel : 0);
+  },
+  bins: (out: Float32Array) => {
+    const analyser = activeAnalyser();
+    if (!analyser) return void out.fill(0);
+    analyser.getByteFrequencyData(spectrum);
+    for (let i = 0; i < 16; i++) {
+      let sum = 0;
+      for (let j = 0; j < 6; j++) sum += spectrum[2 + i * 6 + j]!;
+      out[i] = sum / (6 * 255);
+    }
+  },
+};
