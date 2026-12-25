@@ -1,0 +1,15 @@
+[Unit]
+Description=Sauvegarde chiffrée de Jarvis
+
+[Service]
+Type=oneshot
+User=jarvis
+Group=jarvis
+EnvironmentFile=/etc/jarvis/jarvis.env
+Environment=HOME=/var/lib/jarvis JARVIS_DATA_DIR=/var/lib/jarvis JARVIS_ENV_FILE=/dev/null
+ExecStart=/usr/bin/node /opt/jarvis/apps/server/dist/backup.js backup
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/jarvis

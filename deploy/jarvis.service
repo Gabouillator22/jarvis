@@ -1,0 +1,30 @@
+[Unit]
+Description=Jarvis
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=jarvis
+Group=jarvis
+WorkingDirectory=/opt/jarvis
+EnvironmentFile=/etc/jarvis/jarvis.env
+Environment=HOME=/var/lib/jarvis JARVIS_DATA_DIR=/var/lib/jarvis JARVIS_ENV_FILE=/dev/null JARVIS_CODEX_HOME=/var/lib/jarvis/codex JARVIS_PORT=3300
+ExecStart=/usr/bin/node /opt/jarvis/apps/server/dist/main.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/jarvis
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Paperclip, ARES LAB et Hermes partagent la machine.
+MemoryMax=1G
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target
