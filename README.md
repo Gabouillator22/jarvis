@@ -41,7 +41,10 @@ Un fichier dans `apps/server/src/gateway/connectors/` qui exporte une `Connector
 journalctl -u jarvis -n 50 --no-pager
 sudo systemctl start jarvis-backup && sudo ls /var/lib/jarvis/backups
 ```
-Restaurer : `systemd-run` ou un shell avec `JARVIS_BACKUP_KEY`, puis `node apps/server/dist/backup.js restore <fichier.enc> <dossier vide>`.
+Restaurer dans un dossier vide (remplacer `FICHIER`) :
+```bash
+sudo systemd-run --pty --uid=jarvis -p EnvironmentFile=/etc/jarvis/jarvis.env -E JARVIS_DATA_DIR=/var/lib/jarvis -E JARVIS_ENV_FILE=/dev/null /usr/bin/node /opt/jarvis/apps/server/dist/backup.js restore /var/lib/jarvis/backups/FICHIER /var/lib/jarvis/restore
+```
 Les sauvegardes restent sur le VPS : garder une copie de la clé ailleurs.
 
 Modèles : `JARVIS_MODEL_FAST`, `JARVIS_MODEL_DEEP`. Prix et plafonds : `apps/server/prices.json`. Repli API (désactivé) : `JARVIS_BRAIN=api`. Mode Live : interface seule, désactivé (`live.ts`).
