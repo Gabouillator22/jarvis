@@ -55,7 +55,7 @@ export interface ConnectorStatus { id: string; label: string; state: 'ok' | 'err
 export interface Status {
   brain: { ok: boolean; detail?: string; model?: string };
   stt: boolean;
-  tts: 'elevenlabs' | 'browser';
+  tts: 'kokoro' | 'elevenlabs' | 'browser';
   ttsNotice?: string;
   telegram: boolean;
   live: false;

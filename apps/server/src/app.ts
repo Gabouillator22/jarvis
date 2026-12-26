@@ -69,7 +69,7 @@ export async function buildApp(d: AppDeps) {
   const status = (): Status => ({
     brain: d.brain.status(),
     stt: d.stt.ready(),
-    tts: d.tts.ready() ? 'elevenlabs' : 'browser',
+    tts: d.tts.ready() ? d.tts.name ?? 'elevenlabs' : 'browser',
     ttsNotice: d.tts.notice,
     telegram: d.telegram(),
     live: false,

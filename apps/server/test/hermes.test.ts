@@ -20,7 +20,7 @@ it('lit le flux Hermes et enchaîne la conversation', async () => {
   const events = { onDelta: (t: string) => deltas.push(t), onWebSearch: () => web++ };
   expect((await brain.run(input, events, new AbortController().signal)).text).toBe('Yes, sir.');
   await brain.run(input, events, new AbortController().signal);
-  expect(deltas.slice(0, 2)).toEqual(['Yes, ', 'sir.']);
+  expect(deltas).toEqual(['Yes, sir.', 'Yes, sir.']);
   expect(web).toBe(2);
   expect(bodies[0]).toMatchObject({ input: 'PAST\n\nhello', stream: true });
   expect(bodies[1]).toMatchObject({ input: 'hello', previous_response_id: 'r1' });

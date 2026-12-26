@@ -56,6 +56,7 @@ function Microphone() {
 /** Trois moteurs interchangeables, pour la même voix d'homme britannique. */
 function Engines() {
   const settings = useStore((s) => s.settings);
+  const status = useStore((s) => s.status);
   const [loading, setLoading] = useState('');
   const test = async () => {
     setLoading('Préparation…');
@@ -72,7 +73,7 @@ function Engines() {
       <h2>Moteur de voix</h2>
       <select value={settings.engine} onChange={(e) => setSettings({ engine: e.target.value as Engine })} aria-label="Moteur de voix">
         <option value="free">Gratuit : Kokoro, calculé sur cet ordinateur (open source)</option>
-        <option value="server">Payant : ElevenLabs</option>
+        <option value="server">{status?.tts === 'kokoro' ? 'Jarvis : Kokoro sur ton serveur (gratuit)' : 'Payant : ElevenLabs'}</option>
         <option value="browser">Secours : voix du navigateur</option>
       </select>
       {settings.engine === 'free' && (

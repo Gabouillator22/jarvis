@@ -28,11 +28,16 @@ export interface TurnRequest {
 const DEEP = /(draft|write|rewrite|analy[sz]e|strategy|proposal|prepare|debrief|rédige|réécris|écris|analyse|compare|stratégie|propose|prépare|fiche|débrief|entretien|proposition)/i;
 export const modeFor = (text: string): Mode => (DEEP.test(text) ? 'deep' : 'fast');
 
+/** Demandes qui obligent à consulter un outil : Jarvis accuse réception avant de réfléchir. */
+const LOOKUP = /\b(calendar|agenda|schedule|meetings?|appointments?|e-?mails?|mails?|inbox|drive|files?|documents?|notion|github|slack|tasks?|endurance|search|look up|find|check|news|weather|rendez-vous|réunion|cherche|vérifie)\b/i;
+export const ACKS = ['One moment, sir.', 'Let me check.', 'Looking now, sir.'] as const;
+
 /** Un seul fil partagé entre voix, chat, Telegram et tâches planifiées : un tour à la fois. */
 export class Conversation extends EventEmitter {
   private current?: { abort: AbortController; done: Promise<unknown>; channel: Channel };
   private state: OrbState = 'idle';
   readonly id: string;
+  private acks = 0;
 
   constructor(private db: DB, private brain: Brain, private gateway: Gateway, private memories: Memories,
     private tts: TextToSpeech, private tz: string, private fillerDelayMs = 2000) {
@@ -120,14 +125,14 @@ export class Conversation extends EventEmitter {
     let seq = 0;
     let spoken = '';
     let speech: Promise<void> = Promise.resolve();
-    const speak = (sentence: string) => {
+    const speak = (sentence: string, kind = 'firstSentence') => {
       const sink = request.sink;
       if (!sink || request.muted?.() || signal.aborted) return;
       const n = seq++;
       const pending = this.tts.ready() && !request.localVoice?.() ? this.tts.speak(sentence, signal, { previous: spoken }) : undefined;
       spoken = `${spoken} ${sentence}`.trim().slice(-300);
       pending?.catch(() => {});
-      mark('firstSentence');
+      mark(kind);
       speech = speech.then(async () => {
         if (signal.aborted || request.muted?.()) return;
         try {
@@ -144,6 +149,9 @@ export class Conversation extends EventEmitter {
         }
       });
     };
+
+    // Réplique immédiate : on entend Jarvis pendant qu'il consulte.
+    if (request.channel === 'voice' && LOOKUP.test(request.text)) speak(ACKS[this.acks++ % ACKS.length]!, 'ack');
 
     const running = new Map<string, NodeJS.Timeout>();
     let filled = false;
@@ -170,14 +178,14 @@ export class Conversation extends EventEmitter {
             mark('firstToken');
             reply.text += delta;
             if (!request.optional) this.broadcast({ t: 'delta', id: reply.id, text: delta });
-            sentences.push(delta).forEach(speak);
+            sentences.push(delta).forEach((s) => speak(s));
           },
           onWebSearch: () => this.gateway.taint(),
         },
         signal,
       );
       reply.interrupted = result.interrupted;
-      if (!result.interrupted) sentences.flush().forEach(speak);
+      if (!result.interrupted) sentences.flush().forEach((s) => speak(s));
     } catch (e) {
       failed = true;
       reply.text ||= `Je n'ai pas pu répondre : ${(e as Error).message}`;

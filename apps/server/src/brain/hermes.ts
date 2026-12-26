@@ -3,6 +3,10 @@ import type { Brain, TurnEvents, TurnInput } from './types.js';
 
 const HERMES = `Tu tournes dans Hermes : tes skills, ta mémoire et tes agents sont autorisés. Tout ce qui touche aux comptes de Gabriel (mails, agenda, documents, CRM, envois) passe uniquement par les outils jarvis-gateway.`;
 
+/** Hermes renvoie une panne du fournisseur comme si c'était la réponse : on la reconnaît avant qu'elle soit dite. */
+const PROVIDER_ERROR = /rate.?limited every one of|usage limit has been reached|Provider said:\s*HTTP \d{3}|hermes fallback add/i;
+const HELD_CHARS = 120;
+
 /** Hermes comme cerveau, par son API locale /v1/responses en flux. */
 export class HermesBrain implements Brain {
   private previous?: string;
@@ -34,6 +38,21 @@ export class HermesBrain implements Brain {
   async run(input: TurnInput, events: TurnEvents, signal: AbortSignal) {
     const history = this.previous ? '' : input.history();
     let text = '';
+    // Le début est retenu jusqu'à la première phrase : de quoi voir qu'il ne s'agit pas d'une erreur.
+    let held: string | undefined = '';
+    const release = () => {
+      if (held === undefined) return;
+      const start = held;
+      held = undefined;
+      if (PROVIDER_ERROR.test(start)) throw new Error('Hermes : limite d’utilisation du fournisseur atteinte (429)');
+      if (start) events.onDelta(start);
+    };
+    const receive = (delta: string) => {
+      text += delta;
+      if (held === undefined) return events.onDelta(delta);
+      held += delta;
+      if (held.length >= HELD_CHARS || (held.length >= 12 && /[.!?…]\s|\n/.test(held))) release();
+    };
     try {
       const res = await this.f(`${this.url}/v1/responses`, {
         method: 'POST', signal, headers: this.headers(),
@@ -57,7 +76,7 @@ export class HermesBrain implements Brain {
           if (!line.startsWith('data:')) continue;
           let e: any;
           try { e = JSON.parse(line.slice(5)); } catch { continue; }
-          if (e.type === 'response.output_text.delta') { text += e.delta; events.onDelta(e.delta); }
+          if (e.type === 'response.output_text.delta') receive(e.delta);
           // Tout contenu venu du web rend le tour méfiant, comme avec la recherche de Codex.
           else if (e.type === 'response.output_item.added' && e.item?.type === 'function_call' && /web|browser|^mcp_+(?!jarvis)/i.test(e.item.name ?? '')) events.onWebSearch();
           else if (e.type === 'response.completed') { this.previous = e.response?.id; done = true; }
@@ -65,6 +84,7 @@ export class HermesBrain implements Brain {
         }
       }
       if (!done && !signal.aborted) throw new Error('Réponse Hermes interrompue');
+      if (!signal.aborted) release();
       this.state = { ok: true };
       return { text, interrupted: signal.aborted };
     } catch (e) {

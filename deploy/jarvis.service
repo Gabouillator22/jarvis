@@ -23,8 +23,9 @@ ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # Paperclip, ARES LAB et Hermes partagent la machine.
-MemoryMax=1G
-CPUQuota=150%
+# La voix Kokoro tourne ici : environ 450 Mo et deux cœurs le temps d'une phrase.
+MemoryMax=2G
+CPUQuota=180%
 
 [Install]
 WantedBy=multi-user.target

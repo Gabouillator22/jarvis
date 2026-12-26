@@ -53,8 +53,16 @@ describe('voix et muet', () => {
     const real = w.gateway.connectors.find((c) => c.id === 'calendar')!.tools.find((t) => t.name === 'calendar_events')!;
     const run = real.run;
     real.run = async (a) => { await new Promise((r) => setTimeout(r, 30)); return run(a); };
-    await w.conversation.submit({ text: 'Mon agenda ?', channel: 'voice', sink: () => {} });
+    await w.conversation.submit({ text: 'Et demain ?', channel: 'voice', sink: () => {} });
     expect(w.spoken).toEqual(['Checking your calendar.', 'Rien aujourd’hui sur ton agenda.']);
+  });
+  it('accuse réception tout de suite quand il faut consulter un outil', async () => {
+    const w = await world(async (_i, events) => { events.onDelta('Two meetings, sir.'); return ''; });
+    await w.conversation.submit({ text: 'What is on my calendar today?', channel: 'voice', sink: () => {} });
+    expect(w.spoken).toEqual(['One moment, sir.', 'Two meetings, sir.']);
+    w.spoken.length = 0;
+    await w.conversation.submit({ text: 'What is on my calendar today?', channel: 'text', sink: () => {} });
+    expect(w.spoken).toEqual(['Two meetings, sir.']);
   });
   it('choisit le modèle long pour rédiger', () => {
     expect(modeFor('Rédige la relance pour Paul')).toBe('deep');

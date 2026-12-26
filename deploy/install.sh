@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installation de Jarvis sur le VPS. À relire puis lancer : sudo bash deploy/install.sh
-# Idempotent. Touche uniquement : utilisateur jarvis, /opt/jarvis, /etc/jarvis, /var/lib/jarvis,
+# Idempotent. Touche uniquement : utilisateur jarvis, /opt/jarvis, /opt/jarvis-voice (voix Kokoro), /etc/jarvis, /var/lib/jarvis,
 # trois unités systemd jarvis*, et le port 8444 de « tailscale serve ».
 set -euo pipefail
 
@@ -43,6 +43,31 @@ CONF
   )
 fi
 chmod 600 "$ENVFILE"
+
+# Voix Kokoro : environnement Python à part, modèles vérifiés par empreinte. Sans elle, Jarvis garde l'ancienne voix.
+voice() (
+  set -e
+  V=/opt/jarvis-voice
+  K=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+  install -d -m 755 "$V" "$V/models"
+  if ! "$V/venv/bin/python" -I -c 'import kokoro_onnx' 2>/dev/null; then
+    python3 -m venv --clear --without-pip "$V/venv"
+    curl -fsSL -o "$V/get-pip.py" https://bootstrap.pypa.io/get-pip.py
+    "$V/venv/bin/python" -I "$V/get-pip.py" -q
+    "$V/venv/bin/python" -I -m pip install -q kokoro-onnx==0.7.0 onnxruntime==1.32.0 numpy==2.5.5
+  fi
+  while read -r sum file; do
+    echo "$sum  $V/models/$file" | sha256sum --check --status 2>/dev/null && continue
+    curl -fsSL --retry 2 -o "$V/models/$file" "$K/$file"
+    echo "$sum  $V/models/$file" | sha256sum --check --status
+  done <<SUMS
+6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb kokoro-v1.0.int8.onnx
+bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d voices-v1.0.bin
+SUMS
+  chmod -R go+rX,go-w "$V"
+)
+set +e; voice; VOICE_STATUS=$?; set -e
+[[ $VOICE_STATUS -eq 0 ]] && echo "Voix Kokoro installée." || echo "ATTENTION : voix Kokoro non installée, Jarvis garde l'ancienne voix." >&2
 
 install -m 644 "$APP"/deploy/jarvis.service "$APP"/deploy/jarvis-backup.service "$APP"/deploy/jarvis-backup.timer /etc/systemd/system/
 systemctl daemon-reload

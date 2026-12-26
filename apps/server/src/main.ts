@@ -7,7 +7,7 @@ import { CodexBrain } from './brain/codex.js';
 import type { Brain } from './brain/types.js';
 import { loadConfig, root } from './config.js';
 import { Connections } from './connections.js';
-import { Conversation } from './conversation.js';
+import { ACKS, Conversation } from './conversation.js';
 import { Costs } from './costs.js';
 import { openDb } from './db.js';
 import { ChatGptApps } from './gateway/apps.js';
@@ -19,8 +19,10 @@ import { Memories } from './memory.js';
 import { instructions } from './persona.js';
 import { Scheduler } from './scheduler.js';
 import { ElevenLabsTts } from './speech/elevenlabs.js';
+import { KokoroTts } from './speech/kokoro.js';
 import { ElevenLabsStt, firstReady } from './speech/elevenlabs-stt.js';
 import { FallbackBrain } from './brain/fallback.js';
+import { SpareBrain } from './brain/spare.js';
 import { HermesBrain } from './brain/hermes.js';
 import { Initiatives, thinking } from './initiative.js';
 import { MacHub } from './mac.js';
@@ -44,13 +46,17 @@ const mcpToken = config.env.JARVIS_MCP_TOKEN || randomBytes(32).toString('hex');
 const codex = () => new CodexBrain({ config, mcpToken, mcpUrl: `http://127.0.0.1:${config.port}/mcp`, instructions: () => instructions(config) });
 /** Réfléchit seul en arrière-plan : aucun outil, aucune gateway, aucun web. */
 const thinker = new CodexBrain({ config, mcpToken: '', mcpUrl: '', isolated: true, instructions: () => thinking(config) });
-const brain: Brain = config.brain === 'api'
+const primary: Brain = config.brain === 'api'
   ? new ApiBrain(config, costs, () => instructions(config))
   : config.brain === 'hermes' && config.env.HERMES_API_KEY
     ? new FallbackBrain(new HermesBrain(config, () => instructions(config)), codex(), () => thinker.quota())
     : codex();
+/** Quota épuisé ou cerveau en panne : Groq prend le relais, avec la même personnalité et la même gateway. */
+const brain: Brain = new FallbackBrain(primary, new SpareBrain(config, gateway, () => instructions(config)), () => thinker.quota());
 const stt = firstReady(new OpenAiStt(config, costs), new ElevenLabsStt(config, costs));
-const tts = new ElevenLabsTts(config, costs);
+/** Voix gratuite du serveur si elle est installée ; JARVIS_TTS=elevenlabs pour revenir à ElevenLabs. */
+const kokoro = new KokoroTts({ dir: config.env.JARVIS_KOKORO_DIR ?? '/opt/jarvis-voice', voice: config.env.JARVIS_KOKORO_VOICE });
+const tts = config.env.JARVIS_TTS !== 'elevenlabs' && kokoro.installed() ? kokoro : new ElevenLabsTts(config, costs);
 const conversation = new Conversation(db, brain, gateway, memories, tts, config.tz);
 /** Pages au premier plan : un onglet oublié ne fait pas taire Telegram. */
 let pagesVisible = () => 0;
@@ -84,6 +90,7 @@ console.log(`Jarvis écoute sur http://127.0.0.1:${config.port}`);
 void connectAll().then(() => { brain.reset(); return gateway.probe(); }).then(() => brain.prewarm()).catch((e: Error) => console.error(e.message));
 brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
 telegram.start();
+if (tts === kokoro) kokoro.prewarm(ACKS).catch((e: Error) => console.error(`Voix : ${e.message}`));
 const scheduler = new Scheduler(db, gateway, conversation, brain, config.tz, undefined, Number(config.env.JARVIS_WATCH_MINUTES ?? 30));
 if (config.scheduler) { scheduler.start(); initiative.start(); }
 
@@ -92,6 +99,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     scheduler.stop();
     initiative.stop();
     telegram.stop();
+    kokoro.close();
     brain.close();
     apps.close();
     void app.close().finally(() => process.exit(0));
