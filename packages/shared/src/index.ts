@@ -38,6 +38,18 @@ export interface Connection {
   fields: { env: string; label: string; secret: boolean; set: boolean }[];
 }
 
+export type Kind = 'money' | 'client' | 'deadline' | 'waiting' | 'personal';
+export interface Idea {
+  id: number; kind: Kind; entity: string; fact: string; sources: { label: string; date?: string }[]; deadline?: string;
+  nextStep: string; draft?: string; score: number; decision: 'now' | 'hold' | 'drop'; reason: string; outcome?: 'yes' | 'no'; at: string;
+}
+export interface Initiative {
+  ideas: Idea[];
+  notes: { id: number; text: string; source: string; createdAt: string; expiresAt: string }[];
+  sweeps: { at: string; changes: number; result: string }[];
+  pending: number;
+}
+
 export interface ConnectorStatus { id: string; label: string; state: 'ok' | 'error' | 'off'; detail?: string }
 
 export interface Status {
@@ -72,6 +84,8 @@ export type ClientMessage =
   | { t: 'edit'; id: string; args: Record<string, unknown> }
   | { t: 'undo'; id: string }
   | { t: 'forget'; id: number }
+  /** Page au premier plan : sinon les alertes partent aussi sur Telegram. */
+  | { t: 'visible'; value: boolean }
   | { t: 'audio_started'; messageId: string; ms: number };
 
 export type ServerMessage =

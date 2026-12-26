@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import type { Brain } from './brain/types.js';
 import { command } from './commands.js';
+import type { Initiatives } from './initiative.js';
 import type { MacHub } from './mac.js';
 import type { Config } from './config.js';
 import type { Connections } from './connections.js';
@@ -35,6 +36,7 @@ export interface AppDeps {
   /** Recharge connecteurs, Telegram et cerveau après un changement de clé. */
   reload: () => Promise<void>;
   mac?: MacHub;
+  initiative?: Initiatives;
 }
 
 const clientMessage = z.discriminatedUnion('t', [
@@ -48,6 +50,7 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('edit'), id: z.string(), args: z.record(z.string(), z.unknown()) }),
   z.object({ t: z.literal('undo'), id: z.string() }),
   z.object({ t: z.literal('forget'), id: z.number().int() }),
+  z.object({ t: z.literal('visible'), value: z.boolean() }),
   z.object({ t: z.literal('audio_started'), messageId: z.string(), ms: z.number().min(0).max(120_000) }),
 ]);
 
@@ -58,6 +61,7 @@ export async function buildApp(d: AppDeps) {
   const { config } = d;
   const app = Fastify({ logger: false, bodyLimit: 200_000 });
   const clients = new Set<(m: ServerMessage) => void>();
+  const visible = new Set<unknown>();
   const broadcast = (m: ServerMessage) => clients.forEach((send) => send(m));
   const hosts = new Set([...config.origins.map((o) => new URL(o).host), `127.0.0.1:${config.port}`, `localhost:${config.port}`]);
   let board: Dashboard = { updatedAt: new Date(0).toISOString(), priorities: [] };
@@ -150,6 +154,26 @@ export async function buildApp(d: AppDeps) {
     await apply();
     return view();
   });
+  // Initiative : ce que Jarvis aurait dit, à noter par Gabriel.
+  const initiative = () => d.initiative!.view();
+  app.get('/api/initiative', async (req, reply) => {
+    if (!authed(req)) return reply.code(401).send({ error: 'non autorisé' });
+    return d.initiative ? initiative() : reply.code(404).send({ error: 'indisponible' });
+  });
+  app.post('/api/initiative/look', { preHandler: guarded }, async (_req, reply) => {
+    try { await d.initiative!.look(); return initiative(); } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
+  });
+  app.post<{ Params: { id: string } }>('/api/initiative/ideas/:id', { preHandler: guarded }, async (req, reply) => {
+    const outcome = z.enum(['yes', 'no']).nullable().safeParse((req.body as any)?.outcome);
+    if (!outcome.success) return reply.code(400).send({ error: 'Valeur invalide' });
+    d.initiative!.rate(Number(req.params.id), outcome.data);
+    return initiative();
+  });
+  app.delete<{ Params: { id: string } }>('/api/initiative/notes/:id', { preHandler: guarded }, async (req) => {
+    d.initiative!.forgetNote(Number(req.params.id));
+    return initiative();
+  });
+
   // Choix de la voix : écoute puis sélection, la clé reste sur le serveur.
   app.get('/api/voices', async (req, reply) => {
     if (!authed(req)) return reply.code(401).send({ error: 'non autorisé' });
@@ -202,7 +226,7 @@ export async function buildApp(d: AppDeps) {
     let localVoice = false;
     const send = (m: ServerMessage) => { if (socket.readyState === 1) socket.send(JSON.stringify(m)); };
     clients.add(send);
-    socket.on('close', () => clients.delete(send));
+    socket.on('close', () => { clients.delete(send); visible.delete(send); });
     send({ t: 'snapshot', messages: d.conversation.history(), actions: d.gateway.actions(), memories: d.memories.list(), status: status(), dashboard: board, state: d.conversation.getState() });
     refreshBoard();
     // Fil préchauffé dès l'ouverture de la page.
@@ -250,6 +274,7 @@ export async function buildApp(d: AppDeps) {
           case 'interrupt': listening?.abort(); d.conversation.interrupt(); break;
           case 'mute': muted = m.value; break;
           case 'voice': localVoice = m.local; break;
+          case 'visible': if (m.value) visible.add(send); else visible.delete(send); break;
           case 'approve': report(await d.gateway.approve(m.id, m.hash)); break;
           case 'reject': d.gateway.reject(m.id); break;
           case 'edit': report(d.gateway.edit(m.id, m.args)); break;
@@ -268,5 +293,5 @@ export async function buildApp(d: AppDeps) {
   // Le compagnon du Mac se présente avec son jeton dans son premier message.
   app.get('/companion', { websocket: true }, (socket) => d.mac?.attach(socket));
   if (existsSync(config.webDir)) await app.register(fastifyStatic, { root: config.webDir });
-  return { app, clientCount: () => clients.size, status };
+  return { app, visibleCount: () => visible.size, status };
 }

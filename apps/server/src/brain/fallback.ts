@@ -1,4 +1,4 @@
-import type { Brain, TurnEvents, TurnInput } from './types.js';
+import type { Brain, Quota, TurnEvents, TurnInput } from './types.js';
 
 /**
  * Secours : si le cerveau principal tombe avant d'avoir dit un mot, l'autre répond.
@@ -6,10 +6,10 @@ import type { Brain, TurnEvents, TurnInput } from './types.js';
  */
 export class FallbackBrain implements Brain {
   private current: Brain;
-  constructor(private main: Brain, private spare: Brain) { this.current = main; }
+  constructor(private main: Brain, private spare: Brain, private meter?: () => Quota | undefined) { this.current = main; }
 
   status() { return this.current.status(); }
-  quota() { return this.current.quota(); }
+  quota() { return this.current.quota() ?? this.meter?.(); }
   reset() { this.main.reset(); this.spare.reset(); }
   close() { this.main.close(); this.spare.close(); }
 

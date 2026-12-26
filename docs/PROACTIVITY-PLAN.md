@@ -1,6 +1,14 @@
 # Jarvis proactivity plan
 
-26 December 2026. Status: plan only, nothing here is built yet.
+26 December 2026. Status: phases 1 and 2 built, in silent trial (nothing is sent). Phases 3 to 5 not built.
+
+Built differently from the plan below:
+- Not collected yet: sent mail without reply (phase 4), Slack (returns free text, not items), CRM (needs the Airtable key). So no early sweep when a known client writes.
+- Notion: the 8 best matches for "client prospect devis relance", not the most recent pages.
+- Extra reads are limited to a mail thread or Notion page already in the collected data.
+- The mail watch and fixed briefs keep running as before during the trial.
+- `loops` and `reminders` tables come with their phases.
+- Gate thresholds (`apps/server/src/gate.ts`) are provisional until Gabriel has rated ideas.
 
 Goal: Jarvis writes to Gabriel first, at irregular times, with one thing worth knowing and the next step ready.
 

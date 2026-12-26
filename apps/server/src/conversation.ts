@@ -42,6 +42,9 @@ export class Conversation extends EventEmitter {
     if (!row) db.prepare('insert into conversations values (?, ?)').run(this.id, now());
   }
 
+  /** Issue du dernier tour, pour ne rien marquer traité à tort. */
+  lastOutcome?: 'done' | 'failed' | 'interrupted';
+
   getState() { return this.state; }
   busy() { return Boolean(this.current); }
   private broadcast(m: ServerMessage) { this.emit('broadcast', m); }
@@ -191,6 +194,7 @@ export class Conversation extends EventEmitter {
       if (request.optional) this.save(user);
       this.save(reply);
     }
+    this.lastOutcome = failed ? 'failed' : reply.interrupted ? 'interrupted' : 'done';
     this.setState(failed ? 'error' : 'idle');
     return silent || !reply.text ? undefined : reply;
   }

@@ -119,17 +119,21 @@ export class Scheduler {
     if (date.getTime() - this.lastWatch < this.watchMinutes * 60_000) return;
     this.lastWatch = date.getTime();
     const found: Record<string, unknown[]> = {};
+    const seen: string[] = [];
     const sources: [string, string, Record<string, unknown>, (x: any) => string][] = [
       ['mails', 'gmail_search', { query: 'is:unread is:important newer_than:1d', max: 10 }, (m) => `${m.threadId}:${m.messages}`],
       ['github', 'github_search', { query: 'involves:@me is:open', max: 10 }, (i) => `${i.id}:${i.modifie}`],
     ];
     for (const [name, tool, args, key] of sources) {
       const items = (await this.gateway.read(tool, args)) as any[] | null;
-      const fresh = (items ?? []).filter((x) => this.claim('veille-vu', `${name}:${key(x)}`));
+      const fresh = (items ?? []).filter((x) => !this.done('veille-vu', `${name}:${key(x)}`));
       if (fresh.length) found[name] = fresh;
+      seen.push(...fresh.map((x) => `${name}:${key(x)}`));
     }
     if (!Object.keys(found).length) return;
     await this.say('Veille', "Voici ce qui vient d'arriver. Si rien ne mérite d'interrompre Gabriel aujourd'hui (argent, client, échéance, personne qui attend sa réponse), réponds exactement RIEN. Sinon une phrase d'alerte, puis après --- ce que tu proposes de faire.", found, true);
+    // Marqué vu seulement si le modèle a répondu : un échec ou une interruption ne perd rien.
+    if (this.conversation.lastOutcome === 'done') for (const slot of seen) this.claim('veille-vu', slot);
   }
 
   /** Fiche 15 min avant un rendez-vous avec participants. */

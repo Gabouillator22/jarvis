@@ -15,6 +15,8 @@ export interface CodexOptions {
   mcpToken: string;
   instructions: () => string;
   onQuota?: () => void;
+  /** Sans gateway ni recherche web : le modèle ne peut que répondre. */
+  isolated?: boolean;
   /** Pour les tests. */
   command?: string;
 }
@@ -53,13 +55,15 @@ export class CodexBrain implements Brain {
     const c = this.o.config;
     mkdirSync(c.workDir, { recursive: true });
     const args = ['app-server', ...DISABLED_FEATURES.flatMap((f) => ['--disable', f]),
-      '-c', 'web_search="live"',
+      '-c', `web_search="${this.o.isolated ? 'disabled' : 'live'}"`,
+      ...(this.o.isolated ? [] : [
       '-c', `mcp_servers.jarvis-gateway.url="${this.o.mcpUrl}"`,
       '-c', 'mcp_servers.jarvis-gateway.bearer_token_env_var="JARVIS_MCP_TOKEN"',
-      '-c', 'mcp_servers.jarvis-gateway.default_tools_approval_mode="approve"',
+      '-c', 'mcp_servers.jarvis-gateway.default_tools_approval_mode="approve"']),
       ...this.disabledServers.flatMap((s) => ['-c', `mcp_servers.${s}.enabled=false`])];
     // Aucun secret de Jarvis dans l'environnement du cerveau.
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: process.env.LANG, TMPDIR: process.env.TMPDIR, JARVIS_MCP_TOKEN: this.o.mcpToken };
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: process.env.LANG, TMPDIR: process.env.TMPDIR };
+    if (!this.o.isolated) env.JARVIS_MCP_TOKEN = this.o.mcpToken;
     if (c.codexHome) env.CODEX_HOME = c.codexHome;
     const child = spawn(this.o.command ?? c.codexBin, args, { cwd: c.workDir, env, stdio: ['pipe', 'pipe', 'pipe'] });
     this.child = child;
@@ -110,7 +114,7 @@ export class CodexBrain implements Brain {
   /** Le cerveau n'obtient jamais de droit supplémentaire : tout est refusé, sauf la gateway. */
   private onServerRequest(m: any) {
     if (m.method === 'mcpServer/elicitation/request') {
-      const ours = m.params?.serverName === 'jarvis-gateway';
+      const ours = !this.o.isolated && m.params?.serverName === 'jarvis-gateway';
       return this.send({ id: m.id, result: { action: ours ? 'accept' : 'decline', content: ours ? {} : null } });
     }
     if (m.method === 'item/commandExecution/requestApproval' || m.method === 'item/fileChange/requestApproval') return this.send({ id: m.id, result: { decision: 'decline' } });
@@ -129,7 +133,7 @@ export class CodexBrain implements Brain {
     this.send({ method: 'initialized' });
     // Aucun autre serveur MCP que la gateway : on désactive ceux de la configuration locale.
     const read = await this.rpc('config/read', {});
-    const others = Object.entries(read?.config?.mcp_servers ?? {}).filter(([n, s]: [string, any]) => n !== 'jarvis-gateway' && s?.enabled !== false).map(([n]) => n);
+    const others = Object.entries(read?.config?.mcp_servers ?? {}).filter(([n, s]: [string, any]) => (this.o.isolated || n !== 'jarvis-gateway') && s?.enabled !== false).map(([n]) => n);
     if (others.some((n) => !this.disabledServers.includes(n))) {
       this.disabledServers = [...new Set([...this.disabledServers, ...others])];
       const old = this.child;
@@ -176,6 +180,18 @@ export class CodexBrain implements Brain {
   }
 
   async prewarm() { await this.ensureThread(); }
+
+  /** Quota du compte ChatGPT, sans appel au modèle. */
+  async refreshQuota() {
+    try {
+      this.booting ??= this.boot();
+      await this.booting;
+      this.setQuota((await this.rpc('account/rateLimits/read'))?.rateLimits);
+    } catch (e) {
+      this.close();
+      throw e;
+    }
+  }
 
   async run(input: TurnInput, events: TurnEvents, signal: AbortSignal) {
     const threadId = await this.ensureThread();

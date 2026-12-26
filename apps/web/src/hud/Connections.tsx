@@ -5,7 +5,7 @@ interface View { connections: Connection[]; connectors: ConnectorStatus[] }
 /** Une entrée du menu peut alimenter plusieurs connecteurs. */
 const CONNECTORS: Record<string, string[]> = { google: ['gmail', 'calendar', 'drive'] };
 
-async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const json = await res.json();
   if (!res.ok) throw new Error(json.error ?? `Erreur ${res.status}`);

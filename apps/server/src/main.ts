@@ -22,6 +22,7 @@ import { ElevenLabsTts } from './speech/elevenlabs.js';
 import { ElevenLabsStt, firstReady } from './speech/elevenlabs-stt.js';
 import { FallbackBrain } from './brain/fallback.js';
 import { HermesBrain } from './brain/hermes.js';
+import { Initiatives, thinking } from './initiative.js';
 import { MacHub } from './mac.js';
 import { OpenAiStt } from './speech/openai-stt.js';
 import { Telegram } from './telegram.js';
@@ -41,16 +42,20 @@ const gateway = new Gateway(db, await loadConnectors(connectorDeps));
 // Fixe quand Hermes est le cerveau : son profil doit retrouver la gateway après un redémarrage.
 const mcpToken = config.env.JARVIS_MCP_TOKEN || randomBytes(32).toString('hex');
 const codex = () => new CodexBrain({ config, mcpToken, mcpUrl: `http://127.0.0.1:${config.port}/mcp`, instructions: () => instructions(config) });
+/** Réfléchit seul en arrière-plan : aucun outil, aucune gateway, aucun web. */
+const thinker = new CodexBrain({ config, mcpToken: '', mcpUrl: '', isolated: true, instructions: () => thinking(config) });
 const brain: Brain = config.brain === 'api'
   ? new ApiBrain(config, costs, () => instructions(config))
   : config.brain === 'hermes' && config.env.HERMES_API_KEY
-    ? new FallbackBrain(new HermesBrain(config, () => instructions(config)), codex())
+    ? new FallbackBrain(new HermesBrain(config, () => instructions(config)), codex(), () => thinker.quota())
     : codex();
 const stt = firstReady(new OpenAiStt(config, costs), new ElevenLabsStt(config, costs));
 const tts = new ElevenLabsTts(config, costs);
 const conversation = new Conversation(db, brain, gateway, memories, tts, config.tz);
-let pageCount = () => 0;
-const telegram = new Telegram({ token: config.env.TELEGRAM_BOT_TOKEN, ownerId: config.env.TELEGRAM_OWNER_ID, conversation, gateway, pageOpen: () => pageCount() > 0 });
+/** Pages au premier plan : un onglet oublié ne fait pas taire Telegram. */
+let pagesVisible = () => 0;
+const initiative = new Initiatives({ db, gateway, conversation, memories, thinker, tz: config.tz });
+const telegram = new Telegram({ token: config.env.TELEGRAM_BOT_TOKEN, ownerId: config.env.TELEGRAM_OWNER_ID, conversation, gateway, pageOpen: () => pagesVisible() > 0 });
 const apps = new ChatGptApps(config);
 /** Ce qui est déjà branché sur le compte ChatGPT n'a besoin d'aucune clé. */
 const connectAll = async () => {
@@ -69,9 +74,9 @@ const reload = async () => {
   brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
 };
 const oauth = new GoogleOAuth(config.env);
-const { app, clientCount } = await buildApp({ config, brain, conversation, gateway, memories, costs, stt, tts, mcpToken, telegram: () => telegram.ready(), connections, oauth, reload, mac });
+const { app, visibleCount } = await buildApp({ config, brain, conversation, gateway, memories, costs, stt, tts, mcpToken, telegram: () => telegram.ready(), connections, oauth, reload, mac, initiative });
 mac.onChange = () => { void gateway.probe(); };
-pageCount = clientCount;
+pagesVisible = visibleCount;
 
 // Boucle locale uniquement : l'accès distant passe par tailscale serve.
 await app.listen({ host: '127.0.0.1', port: config.port });
@@ -80,11 +85,12 @@ void connectAll().then(() => { brain.reset(); return gateway.probe(); }).then(()
 brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
 telegram.start();
 const scheduler = new Scheduler(db, gateway, conversation, brain, config.tz, undefined, Number(config.env.JARVIS_WATCH_MINUTES ?? 30));
-if (config.scheduler) scheduler.start();
+if (config.scheduler) { scheduler.start(); initiative.start(); }
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     scheduler.stop();
+    initiative.stop();
     telegram.stop();
     brain.close();
     apps.close();

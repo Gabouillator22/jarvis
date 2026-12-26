@@ -1,13 +1,13 @@
 import { send, setSettings, useStore } from '../store';
 
-const when = (iso: string) => {
+export const when = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString('fr-FR', iso.length > 10 ? { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short' });
 };
 const DONE: Record<string, string> = { done: 'fait', failed: 'échec', rejected: 'refusée', undone: 'annulée', executing: 'en cours', approved: 'en cours' };
 
-export function TopBar({ onPanels, onConnections, onVoice }: { onPanels: () => void; onConnections: () => void; onVoice: () => void }) {
+export function TopBar({ onPanels, onConnections, onVoice, onInitiative }: { onPanels: () => void; onConnections: () => void; onVoice: () => void; onInitiative: () => void }) {
   const status = useStore((s) => s.status);
   const connected = useStore((s) => s.connected);
   return (
@@ -30,6 +30,7 @@ export function TopBar({ onPanels, onConnections, onVoice }: { onPanels: () => v
         </>
       )}
       <ViewSwitch />
+      <button className="connections-toggle" onClick={onInitiative}>Initiative</button>
       <button className="connections-toggle" onClick={onVoice}>Réglages voix</button>
       <button className="connections-toggle" onClick={onConnections}>Connexions</button>
       <button className="panels-toggle" onClick={onPanels}>Infos</button>

@@ -2,6 +2,7 @@ import type { OrbState } from '@jarvis/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Chat } from './hud/Chat';
 import { ConnectionsMenu } from './hud/Connections';
+import { InitiativePanel } from './hud/Initiative';
 import { LeftPanel, RightPanel, TopBar } from './hud/Panels';
 import { createOrb, ORB_STATES, type Orb } from './scene/orb';
 import { VoiceSetup } from './hud/VoiceSetup';
@@ -89,6 +90,7 @@ export function App() {
   const [panels, setPanels] = useState(false);
   const [voice, setVoice] = useState(() => new URLSearchParams(location.search).has('voix'));
   const [connections, setConnections] = useState(() => new URLSearchParams(location.search).has('connexions'));
+  const [initiative, setInitiative] = useState(() => new URLSearchParams(location.search).has('initiative'));
   const started = useRef(false);
   const view = useStore((s) => s.settings.view);
   const pending = useStore((s) => s.actions.some((a) => a.status === 'proposed'));
@@ -110,12 +112,13 @@ export function App() {
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
   return (
     <main className={`app view-${view} ${pending ? 'pending' : ''} ${panels ? 'show-panels' : ''}`}>
-      <TopBar onPanels={() => setPanels((p) => !p)} onConnections={() => setConnections(true)} onVoice={() => setVoice(true)} />
+      <TopBar onPanels={() => setPanels((p) => !p)} onConnections={() => setConnections(true)} onVoice={() => setVoice(true)} onInitiative={() => setInitiative(true)} />
       <OrbView onVoice={() => setVoice(true)} />
       <LeftPanel />
       <RightPanel />
       <Chat />
       {voice && <VoiceSetup onClose={() => setVoice(false)} onConnections={() => { setVoice(false); setConnections(true); }} />}
+      {initiative && <InitiativePanel onClose={() => setInitiative(false)} />}
       {connections && <ConnectionsMenu onClose={() => setConnections(false)} />}
     </main>
   );

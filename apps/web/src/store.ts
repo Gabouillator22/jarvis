@@ -124,6 +124,8 @@ function handle(m: ServerMessage) {
   }
 }
 
+document.addEventListener('visibilitychange', () => { if (socket?.readyState === WebSocket.OPEN) send({ t: 'visible', value: !document.hidden }); });
+
 export function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   socket = ws;
@@ -132,6 +134,7 @@ export function connect() {
     set({ connected: true, error: undefined, tools: {} });
     send({ t: 'mute', value: useStore.getState().muted });
     send({ t: 'voice', local: useStore.getState().settings.engine !== 'server' });
+    send({ t: 'visible', value: !document.hidden });
   };
   ws.onmessage = (e) => handle(JSON.parse(e.data as string) as ServerMessage);
   ws.onclose = () => {

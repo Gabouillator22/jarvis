@@ -122,16 +122,19 @@ export class Gateway extends EventEmitter {
   }
 
   /** Lecture directe, sans modèle (tableau de bord, tâches planifiées). */
-  async read(name: string, args: unknown = {}): Promise<any> {
+  async read(name: string, args: unknown = {}): Promise<any> { return (await this.tryRead(name, args)).data; }
+
+  /** `ok: false` : non connecté ou en panne, à ne jamais confondre avec « rien de neuf ». */
+  async tryRead(name: string, args: unknown = {}): Promise<{ ok: boolean; data: any }> {
     const entry = this.tools.get(name);
-    if (!entry || entry.tool.level !== 0) return null;
+    if (!entry || entry.tool.level !== 0) return { ok: false, data: null };
     try {
       const out = await entry.tool.run(entry.tool.input.parse(args));
       this.setHealth(entry.connector, true);
-      return out.data;
+      return { ok: true, data: out.data };
     } catch (e) {
       this.setHealth(entry.connector, false, (e as Error).message);
-      return null;
+      return { ok: false, data: null };
     }
   }
 
