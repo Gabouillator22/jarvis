@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Config } from '../config.js';
+import type { MacHub } from '../mac.js';
 import type { Memories } from '../memory.js';
 
 export type Level = 0 | 1 | 2;
@@ -33,7 +34,7 @@ export interface Connector {
   probe?: () => Promise<void>;
 }
 
-export interface ConnectorDeps { config: Config; env: NodeJS.ProcessEnv; memories: Memories; fetch: typeof fetch }
+export interface ConnectorDeps { config: Config; env: NodeJS.ProcessEnv; memories: Memories; fetch: typeof fetch; mac?: MacHub }
 export type ConnectorFactory = (deps: ConnectorDeps) => Connector;
 
 export const tool = <A>(t: Tool<A>): Tool<A> => t;

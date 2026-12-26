@@ -59,7 +59,7 @@ export class HermesBrain implements Brain {
           try { e = JSON.parse(line.slice(5)); } catch { continue; }
           if (e.type === 'response.output_text.delta') { text += e.delta; events.onDelta(e.delta); }
           // Tout contenu venu du web rend le tour méfiant, comme avec la recherche de Codex.
-          else if (e.type === 'response.output_item.added' && e.item?.type === 'function_call' && /web|browser/i.test(e.item.name ?? '')) events.onWebSearch();
+          else if (e.type === 'response.output_item.added' && e.item?.type === 'function_call' && /web|browser|^mcp_+(?!jarvis)/i.test(e.item.name ?? '')) events.onWebSearch();
           else if (e.type === 'response.completed') { this.previous = e.response?.id; done = true; }
           else if (e.type === 'response.failed') throw new Error(e.response?.error?.message ?? 'Hermes a échoué');
         }

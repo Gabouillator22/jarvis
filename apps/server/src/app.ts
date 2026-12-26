@@ -6,6 +6,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import type { Brain } from './brain/types.js';
+import { command } from './commands.js';
+import type { MacHub } from './mac.js';
 import type { Config } from './config.js';
 import type { Connections } from './connections.js';
 import type { GoogleOAuth } from './google-oauth.js';
@@ -32,6 +34,7 @@ export interface AppDeps {
   oauth: GoogleOAuth;
   /** Recharge connecteurs, Telegram et cerveau après un changement de clé. */
   reload: () => Promise<void>;
+  mac?: MacHub;
 }
 
 const clientMessage = z.discriminatedUnion('t', [
@@ -39,6 +42,7 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('wake') }),
   z.object({ t: z.literal('interrupt') }),
   z.object({ t: z.literal('mute'), value: z.boolean() }),
+  z.object({ t: z.literal('voice'), local: z.boolean() }),
   z.object({ t: z.literal('approve'), id: z.string(), hash: z.string() }),
   z.object({ t: z.literal('reject'), id: z.string() }),
   z.object({ t: z.literal('edit'), id: z.string(), args: z.record(z.string(), z.unknown()) }),
@@ -104,7 +108,7 @@ export async function buildApp(d: AppDeps) {
     // La gateway MCP ne passe jamais par le proxy du tailnet.
     if (req.url.startsWith('/mcp') && req.headers['x-forwarded-for']) return reply.code(404).send();
     reply.header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer').header('x-frame-options', 'DENY')
-      .header('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'");
+      .header('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; frame-ancestors 'none'");
   });
 
   app.get('/api/health', async () => ({ ok: true, brain: d.brain.status().ok }));
@@ -179,6 +183,12 @@ export async function buildApp(d: AppDeps) {
   });
 
   mountMcp(app, d.gateway, d.mcpToken);
+  app.get('/api/mac', async (req, reply) => {
+    if (!authed(req)) return reply.code(401).send({ error: 'non autorisé' });
+    if (!d.mac) return { connected: false, command: '' };
+    const url = config.origins.find((o) => o.startsWith('https:')) ?? config.origins[0]!;
+    return { connected: d.mac.connected(), command: `curl -fsS ${url}/companion.mjs -o ~/jarvis-companion.mjs && JARVIS_URL=${url} JARVIS_TOKEN=${d.mac.token} node ~/jarvis-companion.mjs` };
+  });
 
   await app.register(websocket, { options: { maxPayload: 3_000_000 } });
   app.get('/ws', {
@@ -189,6 +199,7 @@ export async function buildApp(d: AppDeps) {
     },
   }, (socket) => {
     let muted = false;
+    let localVoice = false;
     const send = (m: ServerMessage) => { if (socket.readyState === 1) socket.send(JSON.stringify(m)); };
     clients.add(send);
     socket.on('close', () => clients.delete(send));
@@ -197,8 +208,15 @@ export async function buildApp(d: AppDeps) {
     // Fil préchauffé dès l'ouverture de la page.
     d.brain.prewarm().then(pushStatus).catch(pushStatus);
 
-    const turn = (text: string, channel: 'voice' | 'text', latency?: Record<string, number>) =>
-      d.conversation.submit({ text, channel, latency, sink: send, muted: () => muted });
+    const turn = async (text: string, channel: 'voice' | 'text', latency?: Record<string, number>) => {
+      const name = command(text);
+      if (name) {
+        if (name !== 'orb' && name !== 'chat') d.conversation.interrupt();
+        send({ t: 'command', name });
+        return send({ t: 'state', state: 'idle' });
+      }
+      await d.conversation.submit({ text, channel, latency, sink: send, muted: () => muted, localVoice: () => localVoice });
+    };
     const report = (r: { ok: boolean; message: string }) => { if (!r.ok) send({ t: 'error', message: r.message }); };
     let listening: AbortController | undefined;
 
@@ -231,6 +249,7 @@ export async function buildApp(d: AppDeps) {
           case 'wake': await d.brain.prewarm(); break;
           case 'interrupt': listening?.abort(); d.conversation.interrupt(); break;
           case 'mute': muted = m.value; break;
+          case 'voice': localVoice = m.local; break;
           case 'approve': report(await d.gateway.approve(m.id, m.hash)); break;
           case 'reject': d.gateway.reject(m.id); break;
           case 'edit': report(d.gateway.edit(m.id, m.args)); break;
@@ -246,6 +265,8 @@ export async function buildApp(d: AppDeps) {
     });
   });
 
+  // Le compagnon du Mac se présente avec son jeton dans son premier message.
+  app.get('/companion', { websocket: true }, (socket) => d.mac?.attach(socket));
   if (existsSync(config.webDir)) await app.register(fastifyStatic, { root: config.webDir });
   return { app, clientCount: () => clients.size, status };
 }

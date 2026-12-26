@@ -58,11 +58,15 @@ export interface Dashboard {
   priorities: { title: string; meta?: string; source: string }[];
 }
 
+export type Command = 'mute' | 'unmute' | 'stop' | 'orb' | 'chat';
+
 export type ClientMessage =
   | { t: 'text'; text: string; voice?: boolean }
   | { t: 'wake' }
   | { t: 'interrupt' }
   | { t: 'mute'; value: boolean }
+  /** La page fabrique la voix elle-même : le serveur n'envoie que le texte, sans coût. */
+  | { t: 'voice'; local: boolean }
   | { t: 'approve'; id: string; hash: string }
   | { t: 'reject'; id: string }
   | { t: 'edit'; id: string; args: Record<string, unknown> }
@@ -83,4 +87,5 @@ export type ServerMessage =
   | { t: 'audio'; messageId: string; seq: number; mime: string; data: string }
   | { t: 'say'; messageId: string; seq: number; text: string }
   | { t: 'stop_audio' }
+  | { t: 'command'; name: Command }
   | { t: 'error'; message: string };

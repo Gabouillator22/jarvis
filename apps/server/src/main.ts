@@ -22,6 +22,7 @@ import { ElevenLabsTts } from './speech/elevenlabs.js';
 import { ElevenLabsStt, firstReady } from './speech/elevenlabs-stt.js';
 import { FallbackBrain } from './brain/fallback.js';
 import { HermesBrain } from './brain/hermes.js';
+import { MacHub } from './mac.js';
 import { OpenAiStt } from './speech/openai-stt.js';
 import { Telegram } from './telegram.js';
 
@@ -34,7 +35,8 @@ const seed = join(root, 'apps/server/profile.seed.md');
 if (!existsSync(config.profilePath) && existsSync(seed)) copyFileSync(seed, config.profilePath);
 // Avant les connecteurs : les clés saisies dans la page complètent l'environnement.
 const connections = new Connections(config.dataDir, config.env);
-const connectorDeps = { config, env: config.env, memories, fetch };
+const mac = new MacHub(config.dataDir);
+const connectorDeps = { config, env: config.env, memories, fetch, mac };
 const gateway = new Gateway(db, await loadConnectors(connectorDeps));
 // Fixe quand Hermes est le cerveau : son profil doit retrouver la gateway après un redémarrage.
 const mcpToken = config.env.JARVIS_MCP_TOKEN || randomBytes(32).toString('hex');
@@ -67,7 +69,8 @@ const reload = async () => {
   brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
 };
 const oauth = new GoogleOAuth(config.env);
-const { app, clientCount } = await buildApp({ config, brain, conversation, gateway, memories, costs, stt, tts, mcpToken, telegram: () => telegram.ready(), connections, oauth, reload });
+const { app, clientCount } = await buildApp({ config, brain, conversation, gateway, memories, costs, stt, tts, mcpToken, telegram: () => telegram.ready(), connections, oauth, reload, mac });
+mac.onChange = () => { void gateway.probe(); };
 pageCount = clientCount;
 
 // Boucle locale uniquement : l'accès distant passe par tailscale serve.

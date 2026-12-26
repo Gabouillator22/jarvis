@@ -11,3 +11,4 @@ release/
 apps/web/public/ort/
 voix/
 apps/server/profile.seed.md
+apps/web/public/ort-tts/

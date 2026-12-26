@@ -14,6 +14,8 @@ export interface TurnRequest {
   /** Destinataire de l'audio ; absent = réponse écrite seule, aucun appel TTS. */
   sink?: (m: ServerMessage) => void;
   muted?: () => boolean;
+  /** Voix fabriquée par la page : aucun appel TTS côté serveur. */
+  localVoice?: () => boolean;
   latency?: Record<string, number>;
   /** Le texte contient des données de tiers (tâches planifiées). */
   untrusted?: boolean;
@@ -119,7 +121,7 @@ export class Conversation extends EventEmitter {
       const sink = request.sink;
       if (!sink || request.muted?.() || signal.aborted) return;
       const n = seq++;
-      const pending = this.tts.ready() ? this.tts.speak(sentence, signal, { previous: spoken }) : undefined;
+      const pending = this.tts.ready() && !request.localVoice?.() ? this.tts.speak(sentence, signal, { previous: spoken }) : undefined;
       spoken = `${spoken} ${sentence}`.trim().slice(-300);
       pending?.catch(() => {});
       mark('firstSentence');

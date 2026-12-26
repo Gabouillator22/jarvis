@@ -1,4 +1,4 @@
-import { send, useStore } from '../store';
+import { send, setSettings, useStore } from '../store';
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -22,18 +22,24 @@ export function TopBar({ onPanels, onConnections, onVoice }: { onPanels: () => v
           {status.cost.ttsChars > 0 && <span className="pill">voix {Math.round((status.cost.ttsChars / status.cost.ttsCharCap) * 100)} %</span>}
           {status.ttsNotice && <span className="pill warn">{status.ttsNotice}</span>}
           <span className="connectors">
-            {status.connectors.filter((c) => c.state !== 'off').map((c) => (
+            {status.connectors.filter((c) => c.state !== 'off' && !(c.id === 'mac' && c.state === 'error')).map((c) => (
               <span key={c.id} className={`pill conn ${c.state}`} title={c.detail ?? 'connecté'}>{c.label}{c.state === 'error' ? ' · en panne' : ''}</span>
             ))}
             {status.tts === 'browser' && !status.ttsNotice && <span className="pill warn">voix de secours</span>}
           </span>
         </>
       )}
+      <ViewSwitch />
       <button className="connections-toggle" onClick={onVoice}>Réglages voix</button>
       <button className="connections-toggle" onClick={onConnections}>Connexions</button>
       <button className="panels-toggle" onClick={onPanels}>Infos</button>
     </header>
   );
+}
+
+function ViewSwitch() {
+  const view = useStore((s) => s.settings.view);
+  return <button className="connections-toggle" title="Touche V" onClick={() => setSettings({ view: view === 'orb' ? 'chat' : 'orb' })}>{view === 'orb' ? 'Messages' : 'Orbe'}</button>;
 }
 
 export function LeftPanel() {

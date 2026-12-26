@@ -1,6 +1,8 @@
 import type { Action, ChatMessage, ClientMessage, Dashboard, Memory, OrbState, ServerMessage, Status } from '@jarvis/shared';
 import { create } from 'zustand';
 import { Player } from './voice/player';
+import { speakFree } from './voice/free';
+import { readSettings, saveSettings, type Settings } from './voice/settings';
 import type { Mic } from './voice/mic';
 import { encodeWav } from './voice/wakeword';
 
@@ -22,17 +24,31 @@ interface State {
   dashboard?: Dashboard;
   tools: Record<string, string>;
   error?: string;
+  settings: Settings;
 }
 
 const readMuted = () => { try { return localStorage.getItem('jarvis.muted') === '1'; } catch { return false; } };
 
 export const useStore = create<State>(() => ({
   connected: false, serverState: 'idle', listening: false, speaking: false, micOn: false, micBusy: false, needsGesture: false, wakeTrained: false,
-  muted: readMuted(), messages: [], actions: [], memories: [], tools: {},
+  muted: readMuted(), settings: readSettings(), messages: [], actions: [], memories: [], tools: {},
 }));
 const set = useStore.setState;
 
 export const player = new Player();
+const applyEngine = () => {
+  const { engine, freeVoice } = useStore.getState().settings;
+  player.synth = engine === 'free' ? (text) => speakFree(text, freeVoice) : undefined;
+};
+
+export function setSettings(change: Partial<Settings>) {
+  const settings = { ...useStore.getState().settings, ...change };
+  saveSettings(settings);
+  set({ settings });
+  applyEngine();
+  if (change.engine) send({ t: 'voice', local: settings.engine !== 'server' });
+}
+applyEngine();
 let mic: Mic | undefined;
 let socket: WebSocket | undefined;
 let retry = 0;
@@ -98,6 +114,11 @@ function handle(m: ServerMessage) {
     }); break;
     case 'audio': if (!useStore.getState().muted) player.audio(m.messageId, m.seq, m.data); break;
     case 'say': if (!useStore.getState().muted) player.say(m.messageId, m.seq, m.text); break;
+    case 'command':
+      if (m.name === 'mute' || m.name === 'unmute') setMuted(m.name === 'mute');
+      else if (m.name === 'stop') { player.stop(); set({ speaking: false }); }
+      else setSettings({ view: m.name });
+      break;
     case 'stop_audio': player.stop(); set({ speaking: false }); break;
     case 'error': set({ error: m.message }); break;
   }
@@ -110,6 +131,7 @@ export function connect() {
     retry = 0;
     set({ connected: true, error: undefined, tools: {} });
     send({ t: 'mute', value: useStore.getState().muted });
+    send({ t: 'voice', local: useStore.getState().settings.engine !== 'server' });
   };
   ws.onmessage = (e) => handle(JSON.parse(e.data as string) as ServerMessage);
   ws.onclose = () => {
@@ -132,8 +154,9 @@ export function interrupt() {
   send({ t: 'interrupt' });
 }
 
-export function toggleMute() {
-  const muted = !useStore.getState().muted;
+export const toggleMute = () => setMuted(!useStore.getState().muted);
+
+function setMuted(muted: boolean) {
   try { localStorage.setItem('jarvis.muted', muted ? '1' : '0'); } catch { /* stockage indisponible */ }
   if (muted) player.stop();
   else player.unlock();
@@ -149,13 +172,14 @@ let byBrowser = false;
 let recognizer: { stop(): void; abort(): void } | undefined;
 function recognize() {
   byBrowser = false;
-  if (useStore.getState().status?.stt !== false || !Recognition) return;
+  const { settings, status } = useStore.getState();
+  if (!Recognition || (settings.stt === 'server' && status?.stt !== false)) return;
   recognizer?.abort();
   const r = new Recognition();
   recognizer = r;
   byBrowser = true;
   let text = '';
-  r.lang = 'fr-FR';
+  r.lang = settings.lang;
   r.continuous = true;
   r.interimResults = false;
   r.onresult = (e: any) => { text = Array.from(e.results as ArrayLike<any>, (x: any) => x[0].transcript).join(' '); };

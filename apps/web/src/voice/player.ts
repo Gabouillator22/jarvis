@@ -1,5 +1,6 @@
 /** File audio phrase par phrase, interruptible instantanément. */
 type Item = { seq: number; audio?: Promise<AudioBuffer>; text?: string };
+type Synth = (text: string) => Promise<{ samples: Float32Array; rate: number }>;
 
 export class Player {
   private context?: AudioContext;
@@ -15,6 +16,8 @@ export class Player {
   private messageId = '';
   private spokenFor = '';
   private french = true;
+  /** Voix libre calculée sur l'appareil ; absente = voix du navigateur. */
+  synth?: Synth;
 
   /** À appeler depuis un geste utilisateur (politique d'autoplay). */
   unlock() {
@@ -35,7 +38,18 @@ export class Player {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     this.add(messageId, { seq, audio: this.context!.decodeAudioData(bytes.buffer) });
   }
-  say(messageId: string, seq: number, text: string) { this.add(messageId, { seq, text }); }
+  say(messageId: string, seq: number, text: string) {
+    if (!this.synth) return this.add(messageId, { seq, text });
+    this.unlock();
+    // La phrase suivante se calcule pendant que la précédente se joue.
+    const audio = this.synth(text).then(({ samples, rate }) => {
+      const buffer = this.context!.createBuffer(1, samples.length, rate);
+      buffer.getChannelData(0).set(samples);
+      return buffer;
+    });
+    audio.catch(() => {});
+    this.add(messageId, { seq, audio, text });
+  }
 
   private add(messageId: string, item: Item) {
     if (messageId !== this.messageId) { this.messageId = messageId; this.queue = []; }
@@ -56,7 +70,8 @@ export class Player {
         this.onSpeaking?.();
       };
       try {
-        if (item.audio) await this.playBuffer(await item.audio, generation, started);
+        const buffer = item.audio && await item.audio.catch((e) => { if (!item.text) throw e; console.error(e); return undefined; });
+        if (buffer) await this.playBuffer(buffer, generation, started);
         else if (item.text) await this.speakNative(item.text, generation, started);
       } catch (e) {
         console.error(e);
