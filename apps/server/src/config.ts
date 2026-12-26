@@ -34,7 +34,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     accessCode: env.JARVIS_ACCESS_CODE || undefined,
     origins: (env.JARVIS_ALLOWED_ORIGINS ?? `http://localhost:${port},http://127.0.0.1:${port},http://localhost:5173`).split(',').map((s) => s.trim()).filter(Boolean),
     scheduler: env.JARVIS_SCHEDULER === 'on',
-    brain: (env.JARVIS_BRAIN === 'api' ? 'api' : 'codex') as 'api' | 'codex',
+    brain: (env.JARVIS_BRAIN === 'api' || env.JARVIS_BRAIN === 'hermes' ? env.JARVIS_BRAIN : 'codex') as 'api' | 'codex' | 'hermes',
     fastModel: env.JARVIS_MODEL_FAST ?? 'gpt-5.6-luna',
     deepModel: env.JARVIS_MODEL_DEEP ?? 'gpt-6-astra',
     codexBin: env.JARVIS_CODEX_BIN ?? join(root, 'node_modules/.bin/codex'),

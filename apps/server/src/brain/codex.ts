@@ -30,6 +30,7 @@ export class CodexBrain implements Brain {
   private models: string[] = [];
   private threadId?: string;
   private turns = 0;
+  private generation = 0;
   private fresh = true;
   private rate?: Quota;
   private state: { ok: boolean; detail?: string } = { ok: false, detail: 'démarrage' };
@@ -147,6 +148,7 @@ export class CodexBrain implements Brain {
 
   private ensureThread(): Promise<string> {
     if (this.threadId && this.turns < MAX_TURNS_PER_THREAD) return Promise.resolve(this.threadId);
+    const generation = this.generation;
     this.threading ??= (async () => {
       this.booting ??= this.boot();
       await this.booting;
@@ -154,6 +156,8 @@ export class CodexBrain implements Brain {
         model: this.pick('fast'), cwd: this.o.config.workDir, sandbox: 'read-only', approvalPolicy: 'never', ephemeral: true,
         baseInstructions: this.o.instructions(),
       });
+      // Les outils ont changé pendant la création : ce fil est périmé, on recommence.
+      if (generation !== this.generation) return this.restartThread();
       this.threadId = res.thread.id;
       this.turns = 0;
       this.fresh = true;
@@ -162,8 +166,13 @@ export class CodexBrain implements Brain {
       this.close();
       this.state = { ok: false, detail: e.message };
       throw e;
-    }).finally(() => { this.threading = undefined; });
+    }).finally(() => { if (generation === this.generation) this.threading = undefined; });
     return this.threading;
+  }
+
+  private restartThread(): Promise<string> {
+    this.threading = undefined;
+    return this.ensureThread();
   }
 
   async prewarm() { await this.ensureThread(); }
@@ -224,7 +233,7 @@ export class CodexBrain implements Brain {
     }
   }
 
-  reset() { this.threadId = undefined; }
+  reset() { this.generation++; this.threadId = undefined; this.threading = undefined; }
 
   close() {
     const child = this.child;

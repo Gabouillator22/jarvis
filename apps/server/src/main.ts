@@ -20,6 +20,8 @@ import { instructions } from './persona.js';
 import { Scheduler } from './scheduler.js';
 import { ElevenLabsTts } from './speech/elevenlabs.js';
 import { ElevenLabsStt, firstReady } from './speech/elevenlabs-stt.js';
+import { FallbackBrain } from './brain/fallback.js';
+import { HermesBrain } from './brain/hermes.js';
 import { OpenAiStt } from './speech/openai-stt.js';
 import { Telegram } from './telegram.js';
 
@@ -34,10 +36,14 @@ if (!existsSync(config.profilePath) && existsSync(seed)) copyFileSync(seed, conf
 const connections = new Connections(config.dataDir, config.env);
 const connectorDeps = { config, env: config.env, memories, fetch };
 const gateway = new Gateway(db, await loadConnectors(connectorDeps));
-const mcpToken = randomBytes(32).toString('hex');
+// Fixe quand Hermes est le cerveau : son profil doit retrouver la gateway après un redémarrage.
+const mcpToken = config.env.JARVIS_MCP_TOKEN || randomBytes(32).toString('hex');
+const codex = () => new CodexBrain({ config, mcpToken, mcpUrl: `http://127.0.0.1:${config.port}/mcp`, instructions: () => instructions(config) });
 const brain: Brain = config.brain === 'api'
   ? new ApiBrain(config, costs, () => instructions(config))
-  : new CodexBrain({ config, mcpToken, mcpUrl: `http://127.0.0.1:${config.port}/mcp`, instructions: () => instructions(config) });
+  : config.brain === 'hermes' && config.env.HERMES_API_KEY
+    ? new FallbackBrain(new HermesBrain(config, () => instructions(config)), codex())
+    : codex();
 const stt = firstReady(new OpenAiStt(config, costs), new ElevenLabsStt(config, costs));
 const tts = new ElevenLabsTts(config, costs);
 const conversation = new Conversation(db, brain, gateway, memories, tts, config.tz);
