@@ -31,6 +31,8 @@ systemctl restart jarvis; sleep 35   # le temps de charger les connecteurs
 say "== Profil Hermes jarvis"
 hj config set mcp_servers.jarvis-gateway.url http://127.0.0.1:3300/mcp
 hj config set mcp_servers.jarvis-gateway.headers.Authorization 'Bearer ${JARVIS_MCP_TOKEN}'
+# Outils envoyés directement au modèle : sans ça, Hermes les cherche avant de s'en servir.
+hj config set tools.tool_search.enabled off
 # Jarvis lit des mails et le web : ni terminal, ni fichiers, ni code sur le serveur.
 hj tools disable --platform api_server terminal file code_execution browser cronjob connections mobile_device image_gen
 say "== Redémarrage de la passerelle Hermes"
