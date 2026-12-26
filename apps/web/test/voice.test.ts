@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import * as ort from 'onnxruntime-web/wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Listener, type Detectors } from '../src/voice/listener';
+import { calibrate, PersonalWake, trim } from '../src/voice/personal';
 import { CHUNK, encodeWav, Vad, WakeWord, type Models } from '../src/voice/wakeword';
 
 const here = import.meta.dirname;
@@ -47,6 +48,35 @@ describe('modèles sur de la voix de synthèse', () => {
   });
 });
 
+describe('wake word appris sur une voix française', () => {
+  const listen = async (name: string) => {
+    const wake = new WakeWord(ort, models);
+    const vad = new Vad(ort, silero);
+    await wake.reset();
+    const features: Float32Array[] = [], voice: number[] = [];
+    let english = 0;
+    for (const chunk of audio(name)) {
+      english = Math.max(english, await wake.process(chunk));
+      features.push(wake.latest!);
+      voice.push((await vad.process(chunk)) > 0.5 ? 1 : 0);
+    }
+    return { features, voice, english };
+  };
+  it('reconnaît ce que le modèle anglais rate, et ignore les phrases pièges', async () => {
+    const takes = await Promise.all([1, 2, 3, 4].map((i) => listen(`fr-prise-${i}.wav`)));
+    const c = calibrate(takes.map((t) => trim(t.features, t.voice)), (await listen('fr-ordinaire.wav')).features);
+    const wake = new PersonalWake(c.templates);
+    const real = await listen('fr-reveil.wav');
+    expect(real.english).toBeLessThan(0.5);
+    expect(wake.closest(real.features)).toBeLessThan(c.limit);
+    expect(wake.closest((await listen('fr-pieges.wav')).features)).toBeGreaterThan(c.limit);
+  }, 30_000);
+  it('refuse des prises qui ne se ressemblent pas', async () => {
+    const ordinary = (await listen('fr-ordinaire.wav')).features;
+    expect(() => calibrate([ordinary.slice(12, 22), ordinary.slice(25, 35), ordinary.slice(40, 50)], ordinary)).toThrow();
+  });
+});
+
 describe('machine d’écoute', () => {
   const chunk = () => new Float32Array(CHUNK);
   const setup = () => {
@@ -66,7 +96,7 @@ describe('machine d’écoute', () => {
     probe.wake = 0.9; await push(1); probe.wake = 0;
     probe.voice = 0.9; await push(5);
     probe.voice = 0; await push(8);
-    expect(events).toEqual(['wake', 'capture:wake', 'utterance:13']);
+    expect(events).toEqual(['wake', 'capture:wake', 'utterance:14']);
   });
   it('rien dit après le wake word : annulé sans envoi', async () => {
     const { probe, events, push } = setup();

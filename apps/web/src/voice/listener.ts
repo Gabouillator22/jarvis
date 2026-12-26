@@ -85,7 +85,8 @@ export class Listener {
     }
     if ((await this.detect.wake(chunk)) >= this.threshold && this.phase !== ('capture' as ListenPhase)) {
       this.on.wake();
-      this.start('wake');
+      // La détection arrive un peu après le mot : on garde ce qui a déjà été dit derrière.
+      this.start('wake', this.preroll);
     }
   }
 }

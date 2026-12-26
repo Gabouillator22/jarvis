@@ -26,6 +26,8 @@ Données et secrets : `~/.jarvis/` (jamais dans le dépôt). Saisir une clé : `
 | Notion | `NOTION_TOKEN` | intégration limitée aux pages partagées |
 | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_ID` | @BotFather ; identifiant via `scripts/telegram-id.mjs` |
 
+Wake word : « Réglages voix » apprend « Hey Jarvis » sur la voix de Gabriel (le modèle d'origine rate l'accent français). Empreintes gardées dans le navigateur, à refaire par appareil. Sans clé OpenAI, la transcription passe par le navigateur (Chrome envoie l'audio à Google).
+
 Une clé absente : le connecteur s'affiche « non connecté », le reste marche.
 
 ## Droits

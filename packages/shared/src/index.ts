@@ -59,7 +59,7 @@ export interface Dashboard {
 }
 
 export type ClientMessage =
-  | { t: 'text'; text: string }
+  | { t: 'text'; text: string; voice?: boolean }
   | { t: 'wake' }
   | { t: 'interrupt' }
   | { t: 'mute'; value: boolean }

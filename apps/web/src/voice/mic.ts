@@ -1,6 +1,16 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { Listener, type ListenerEvents } from './listener';
+import { calibrate, PersonalWake, trim, type Calibration, type Features } from './personal';
 import { CHUNK, Vad, WakeWord } from './wakeword';
+
+const STORE = 'jarvis.wake';
+export function loadCalibration(): Calibration | undefined {
+  try {
+    const c = JSON.parse(localStorage.getItem(STORE) ?? 'null') as { templates: number[][][]; limit: number; own: number; other: number } | null;
+    return c ? { ...c, templates: c.templates.map((t) => t.map((f) => Float32Array.from(f))) } : undefined;
+  } catch { return undefined; }
+}
+const saveCalibration = (c: Calibration) => localStorage.setItem(STORE, JSON.stringify({ ...c, templates: c.templates.map((t) => t.map((f) => Array.from(f, (x) => Math.round(x * 1000) / 1000))) }));
 
 const worklet = `
 class Chunker extends AudioWorkletProcessor {
@@ -18,7 +28,7 @@ registerProcessor('chunker', Chunker);
 `;
 
 /** Micro du navigateur → wake word et VAD en local. Rien ne part avant la fin d'une phrase. */
-export async function startMic(events: ListenerEvents, speaking: () => boolean) {
+export async function startMic(events: ListenerEvents, speaking: () => boolean, onRunning: (ok: boolean) => void = () => {}) {
   ort.env.wasm.wasmPaths = '/ort/';
   ort.env.wasm.numThreads = 1;
   const load = (name: string) => ort.InferenceSession.create(`/models/${name}.onnx`);
@@ -38,20 +48,69 @@ export async function startMic(events: ListenerEvents, speaking: () => boolean) 
   const node = new AudioWorkletNode(context, 'chunker');
   source.connect(analyser);
   source.connect(node);
-  await context.resume();
+  // Sans geste utilisateur, le navigateur peut laisser l'audio en pause : on repart au premier clic.
+  const running = () => context.state === 'running';
+  const wakeAudio = () => { void context.resume(); };
+  void context.resume();
+  context.onstatechange = () => { onRunning(running()); if (running()) ['pointerdown', 'keydown'].forEach((e) => removeEventListener(e, wakeAudio)); };
+  if (!running()) ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, wakeAudio));
+  onRunning(running());
 
-  const listener = new Listener({ wake: (c) => wakeword.process(c), vad: (c) => vad.process(c) }, {
+  let calibration = loadCalibration();
+  let personal = calibration && new PersonalWake(calibration.templates);
+  /** Modèle anglais ou voix apprise : le premier qui reconnaît l'emporte. */
+  const detectWake = async (c: Float32Array) => {
+    const score = await wakeword.process(c);
+    const d = personal && wakeword.latest ? personal.push(wakeword.latest) : Infinity;
+    return d < (calibration?.limit ?? 0) ? 1 : score;
+  };
+
+  const listener = new Listener({ wake: detectWake, vad: (c) => vad.process(c) }, {
     ...events,
-    wake: () => { events.wake(); void wakeword.reset(); },
+    wake: () => { events.wake(); personal?.reset(); void wakeword.reset(); },
   }, speaking);
   let queue = Promise.resolve();
   node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-    queue = queue.then(() => listener.push(e.data)).catch((err) => console.error(err));
+    queue = queue.then(() => (tap ? tap(e.data) : listener.push(e.data))).catch((err) => console.error(err));
   };
+
+  /** Enregistre une phrase : attend la parole, s'arrête au silence. L'audio n'est ni gardé ni envoyé. */
+  let tap: ((c: Float32Array) => Promise<void>) | undefined;
+  const take = (maxMs: number, silenceMs: number) => new Promise<{ features: Features; voice: number[] }>((resolve, reject) => {
+    const features: Features = [];
+    const voice: number[] = [];
+    let spoke = 0, silent = 0;
+    listener.cancel();
+    void wakeword.reset().then(() => {
+      tap = async (c) => {
+        const spoken = (await vad.process(c)) > 0.5;
+        await wakeword.process(c);
+        features.push(wakeword.latest!);
+        voice.push(spoken ? 1 : 0);
+        if (spoken) { spoke++; silent = 0; } else silent += 80;
+        const over = features.length * 80 >= maxMs;
+        if ((spoke >= 4 && silent >= silenceMs) || over) {
+          tap = undefined;
+          if (spoke < 4) reject(new Error("Je n'ai rien entendu. Vérifie le micro choisi dans le navigateur."));
+          else resolve({ features, voice });
+        }
+      };
+    });
+  });
 
   return {
     listener,
     analyser,
+    trained: () => Boolean(calibration),
+    /** Une prise de « Hey Jarvis ». */
+    async takeWake() { const t = await take(5000, 480); return trim(t.features, t.voice); },
+    /** Une phrase ordinaire, qui sert à placer le seuil. */
+    async takeOrdinary() { return (await take(12_000, 1200)).features; },
+    train(templates: Features[], ordinary: Features) {
+      calibration = calibrate(templates, ordinary);
+      personal = new PersonalWake(calibration.templates);
+      saveCalibration(calibration);
+    },
     stop() {
       node.port.onmessage = null;
       stream.getTracks().forEach((t) => t.stop());

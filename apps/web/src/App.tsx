@@ -4,13 +4,24 @@ import { Chat } from './hud/Chat';
 import { ConnectionsMenu } from './hud/Connections';
 import { LeftPanel, RightPanel, TopBar } from './hud/Panels';
 import { createOrb, ORB_STATES, type Orb } from './scene/orb';
-import { connect, orbInputs, orbState, useStore } from './store';
+import { VoiceSetup } from './hud/VoiceSetup';
+import { autoMic, connect, enableMic, orbInputs, orbState, useStore } from './store';
 
 const LABELS: Record<OrbState, string> = { idle: 'en veille', listening: "j'écoute", thinking: 'je réfléchis', working: "j'agis", speaking: 'je réponds', confirm: "j'attends ta validation", error: 'erreur' };
 // Aperçu visuel d'un état : ?orbe=listening
 const preview = new URLSearchParams(location.search).get('orbe') as OrbState | null;
 
-function OrbView() {
+/** Dit en clair si « Hey Jarvis » est écouté, et quoi faire sinon. */
+function WakeHint({ onVoice }: { onVoice: () => void }) {
+  const { micOn, micBusy, needsGesture, wakeTrained, listening, speaking, serverState } = useStore();
+  if (!micOn) return <button className="primary wake-hint" disabled={micBusy} onClick={() => void enableMic()}>{micBusy ? 'Démarrage du micro…' : 'Activer « Hey Jarvis »'}</button>;
+  if (needsGesture) return <button className="primary wake-hint">Clique une fois pour réveiller le micro</button>;
+  if (listening || speaking || serverState !== 'idle') return null;
+  if (!wakeTrained) return <button className="wake-hint" onClick={onVoice}>Apprendre ma voix pour « Hey Jarvis »</button>;
+  return <p className="wake-hint meta">Dis « Hey Jarvis »</p>;
+}
+
+function OrbView({ onVoice }: { onVoice: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const label = useRef<HTMLParagraphElement>(null);
   const [failed, setFailed] = useState(false);
@@ -40,6 +51,7 @@ function OrbView() {
     <div className="orb">
       <canvas ref={canvas} aria-hidden="true" />
       {failed && <p className="empty">WebGL indisponible sur cet appareil.</p>}
+      <WakeHint onVoice={onVoice} />
       <p className="orb-label" ref={label} />
     </div>
   );
@@ -67,23 +79,25 @@ function Login({ onDone }: { onDone: () => void }) {
 export function App() {
   const [authed, setAuthed] = useState<boolean>();
   const [panels, setPanels] = useState(false);
+  const [voice, setVoice] = useState(() => new URLSearchParams(location.search).has('voix'));
   const [connections, setConnections] = useState(() => new URLSearchParams(location.search).has('connexions'));
   const started = useRef(false);
 
   useEffect(() => { fetch('/api/session').then((r) => r.json()).then((r) => setAuthed(r.authed)).catch(() => setAuthed(true)); }, []);
   useEffect(() => {
-    if (authed && !started.current) { started.current = true; connect(); }
+    if (authed && !started.current) { started.current = true; connect(); void autoMic(); }
   }, [authed]);
 
   if (authed === undefined) return null;
   if (!authed) return <Login onDone={() => setAuthed(true)} />;
   return (
     <main className={`app ${panels ? 'show-panels' : ''}`}>
-      <TopBar onPanels={() => setPanels((p) => !p)} onConnections={() => setConnections(true)} />
-      <OrbView />
+      <TopBar onPanels={() => setPanels((p) => !p)} onConnections={() => setConnections(true)} onVoice={() => setVoice(true)} />
+      <OrbView onVoice={() => setVoice(true)} />
       <LeftPanel />
       <RightPanel />
       <Chat />
+      {voice && <VoiceSetup onClose={() => setVoice(false)} onConnections={() => { setVoice(false); setConnections(true); }} />}
       {connections && <ConnectionsMenu onClose={() => setConnections(false)} />}
     </main>
   );

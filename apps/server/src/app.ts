@@ -35,7 +35,7 @@ export interface AppDeps {
 }
 
 const clientMessage = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('text'), text: z.string().trim().min(1).max(8000) }),
+  z.object({ t: z.literal('text'), text: z.string().trim().min(1).max(8000), voice: z.boolean().optional() }),
   z.object({ t: z.literal('wake') }),
   z.object({ t: z.literal('interrupt') }),
   z.object({ t: z.literal('mute'), value: z.boolean() }),
@@ -46,6 +46,9 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('forget'), id: z.number().int() }),
   z.object({ t: z.literal('audio_started'), messageId: z.string(), ms: z.number().min(0).max(120_000) }),
 ]);
+
+/** Le début de l'énoncé peut contenir la fin du mot d'éveil. */
+export const withoutWake = (text: string) => text.replace(/^\s*(?:(?:hey|h[ée]|eh|et|ok)[\s,]+)?(?:d?jarvis|djarvis|jarvi|jervis|javis)\b[\s,.!?…]*/i, '').trim();
 
 export async function buildApp(d: AppDeps) {
   const { config } = d;
@@ -143,6 +146,24 @@ export async function buildApp(d: AppDeps) {
     await apply();
     return view();
   });
+  // Choix de la voix : écoute puis sélection, la clé reste sur le serveur.
+  app.get('/api/voices', async (req, reply) => {
+    if (!authed(req)) return reply.code(401).send({ error: 'non autorisé' });
+    if (!config.env.ELEVENLABS_API_KEY || !d.tts.voices) return { voices: [] };
+    try { return { voices: await d.tts.voices(), current: d.tts.voiceId?.() }; } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
+  });
+  app.post<{ Params: { id: string } }>('/api/voices/:id/preview', { preHandler: guarded }, async (req, reply) => {
+    if (!/^\w+$/.test(req.params.id)) return reply.code(400).send({ error: 'Voix inconnue' });
+    try {
+      const { mime, audio } = await d.tts.speak('Bonjour Gabriel. Trois relances ce matin, et une seule est urgente. Je commence ?', AbortSignal.timeout(20_000), { voice: req.params.id });
+      return reply.type(mime).send(audio);
+    } catch (e) { return reply.code(502).send({ error: (e as Error).message }); }
+  });
+  app.post<{ Params: { id: string } }>('/api/voices/:id/select', { preHandler: guarded }, async (req, reply) => {
+    try { d.connections.set('elevenlabs', { ELEVENLABS_VOICE_ID: req.params.id }); } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
+    pushStatus();
+    return { current: req.params.id };
+  });
   app.post('/api/oauth/google/start', { preHandler: guarded }, async (req, reply) => {
     try { return { url: d.oauth.start(req.headers.origin!) }; } catch (e) { return reply.code(400).send({ error: (e as Error).message }); }
   });
@@ -191,7 +212,7 @@ export async function buildApp(d: AppDeps) {
           d.conversation.interrupt();
           send({ t: 'state', state: 'thinking' });
           const started = Date.now();
-          const text = await d.stt.transcribe(raw as Buffer, signal);
+          const text = withoutWake(await d.stt.transcribe(raw as Buffer, signal));
           if (signal.aborted) return;
           if (!text) return send({ t: 'state', state: 'idle' });
           await turn(text, 'voice', { stt: Date.now() - started });
@@ -199,7 +220,12 @@ export async function buildApp(d: AppDeps) {
         }
         const m: ClientMessage = clientMessage.parse(JSON.parse(String(raw)));
         switch (m.t) {
-          case 'text': await turn(m.text, 'text'); break;
+          case 'text': {
+            const text = m.voice ? withoutWake(m.text) : m.text;
+            if (text) await turn(text, m.voice ? 'voice' : 'text');
+            else send({ t: 'state', state: 'idle' });
+            break;
+          }
           case 'wake': await d.brain.prewarm(); break;
           case 'interrupt': listening?.abort(); d.conversation.interrupt(); break;
           case 'mute': muted = m.value; break;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { enableMic, interrupt, pushToTalk, sendText, toggleMute, useStore } from '../store';
+import { browserStt, enableMic, interrupt, pushToTalk, sendText, toggleMute, useStore } from '../store';
 import { ActionCard } from './ActionCard';
 
 const QUICK = ['Brief', 'Qui je relance ?', 'Débrief'];
@@ -46,8 +46,8 @@ export function Chat() {
         <button onClick={() => { setText('Note : '); document.getElementById('entry')?.focus(); }}>Note…</button>
       </div>
       <form className="entry" onSubmit={(e) => { e.preventDefault(); submit(text); }}>
-        <button type="button" className={`mic ${listening ? 'on' : ''}`} disabled={micBusy || status?.stt === false}
-          title={status?.stt === false ? 'Transcription non connectée' : micOn ? 'Parler' : 'Activer le micro et le wake word'}
+        <button type="button" className={`mic ${listening ? 'on' : ''}`} disabled={micBusy}
+          title={status?.stt === false && !browserStt ? 'Transcription non connectée' : micOn ? 'Parler' : 'Activer le micro et le wake word'}
           onClick={() => void (micOn ? pushToTalk() : enableMic())}>
           {micBusy ? '…' : listening ? 'Stop' : micOn ? 'Parler' : 'Micro'}
         </button>

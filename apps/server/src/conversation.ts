@@ -113,12 +113,14 @@ export class Conversation extends EventEmitter {
 
     // Voix : une file, phrase par phrase, dans l'ordre. Le muet est relu à chaque phrase.
     let seq = 0;
+    let spoken = '';
     let speech: Promise<void> = Promise.resolve();
     const speak = (sentence: string) => {
       const sink = request.sink;
       if (!sink || request.muted?.() || signal.aborted) return;
       const n = seq++;
-      const pending = this.tts.ready() ? this.tts.speak(sentence, signal) : undefined;
+      const pending = this.tts.ready() ? this.tts.speak(sentence, signal, { previous: spoken }) : undefined;
+      spoken = `${spoken} ${sentence}`.trim().slice(-300);
       pending?.catch(() => {});
       mark('firstSentence');
       speech = speech.then(async () => {

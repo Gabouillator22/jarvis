@@ -11,6 +11,9 @@ interface State {
   speaking: boolean;
   micOn: boolean;
   micBusy: boolean;
+  /** Le navigateur attend un clic avant de laisser passer le son. */
+  needsGesture: boolean;
+  wakeTrained: boolean;
   muted: boolean;
   messages: ChatMessage[];
   actions: Action[];
@@ -24,7 +27,7 @@ interface State {
 const readMuted = () => { try { return localStorage.getItem('jarvis.muted') === '1'; } catch { return false; } };
 
 export const useStore = create<State>(() => ({
-  connected: false, serverState: 'idle', listening: false, speaking: false, micOn: false, micBusy: false,
+  connected: false, serverState: 'idle', listening: false, speaking: false, micOn: false, micBusy: false, needsGesture: false, wakeTrained: false,
   muted: readMuted(), messages: [], actions: [], memories: [], tools: {},
 }));
 const set = useStore.setState;
@@ -138,6 +141,44 @@ export function toggleMute() {
   send({ t: 'mute', value: muted });
 }
 
+/** Sans clé OpenAI : la reconnaissance du navigateur prend le relais (Chrome envoie alors l'audio à Google). */
+const Recognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+export const browserStt = Boolean(Recognition);
+/** L'énoncé en cours est traité par le navigateur, même s'il a fini avant notre détection de silence. */
+let byBrowser = false;
+let recognizer: { stop(): void; abort(): void } | undefined;
+function recognize() {
+  byBrowser = false;
+  if (useStore.getState().status?.stt !== false || !Recognition) return;
+  recognizer?.abort();
+  const r = new Recognition();
+  recognizer = r;
+  byBrowser = true;
+  let text = '';
+  r.lang = 'fr-FR';
+  r.continuous = true;
+  r.interimResults = false;
+  r.onresult = (e: any) => { text = Array.from(e.results as ArrayLike<any>, (x: any) => x[0].transcript).join(' '); };
+  r.onerror = (e: any) => { if (!['aborted', 'no-speech'].includes(e.error)) set({ error: `Transcription du navigateur indisponible (${e.error}). Ajoute la clé OpenAI dans Connexions.` }); };
+  r.onend = () => {
+    if (recognizer !== r) return;
+    recognizer = undefined;
+    if (text.trim()) send({ t: 'text', text: text.trim(), voice: true });
+    else set({ serverState: 'idle' });
+  };
+  r.start();
+}
+
+export const getMic = () => mic;
+
+/** À l'ouverture : si le micro est déjà autorisé, Jarvis écoute sans qu'on ait à cliquer. */
+export async function autoMic() {
+  try {
+    const p = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+    if (p.state === 'granted') await enableMic();
+  } catch { /* Safari ancien : le bouton reste */ }
+}
+
 export async function enableMic() {
   if (mic || useStore.getState().micBusy) return;
   set({ micBusy: true });
@@ -147,15 +188,17 @@ export async function enableMic() {
     const { startMic } = await import('./voice/mic');
     mic = await startMic({
       wake: () => { player.beep(); send({ t: 'wake' }); },
-      captureStart: () => { interrupt(); set({ listening: true, error: undefined }); },
+      captureStart: () => { interrupt(); set({ listening: true, error: undefined }); recognize(); },
       utterance: (chunks) => {
         speechEnd = performance.now() - (mic?.listener.silenceMs ?? 600);
         set({ listening: false, serverState: 'thinking' });
-        if (socket?.readyState === WebSocket.OPEN) socket.send(encodeWav(chunks));
+        if (byBrowser) recognizer?.stop();
+        else if (useStore.getState().status?.stt === false) set({ serverState: 'idle', error: 'Pour me parler, ajoute la clé OpenAI dans Connexions.' });
+        else if (socket?.readyState === WebSocket.OPEN) socket.send(encodeWav(chunks));
       },
-      cancelled: () => set({ listening: false }),
-    }, () => player.speaking);
-    set({ micOn: true });
+      cancelled: () => { recognizer?.abort(); recognizer = undefined; set({ listening: false }); },
+    }, () => player.speaking, (ok) => set({ needsGesture: !ok }));
+    set({ micOn: true, wakeTrained: mic.trained() });
   } catch (e) {
     set({ error: `Micro indisponible : ${(e as Error).message}` });
   } finally {

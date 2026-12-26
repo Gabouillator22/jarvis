@@ -7,7 +7,7 @@ const when = (iso: string) => {
 };
 const DONE: Record<string, string> = { done: 'fait', failed: 'échec', rejected: 'refusée', undone: 'annulée', executing: 'en cours', approved: 'en cours' };
 
-export function TopBar({ onPanels, onConnections }: { onPanels: () => void; onConnections: () => void }) {
+export function TopBar({ onPanels, onConnections, onVoice }: { onPanels: () => void; onConnections: () => void; onVoice: () => void }) {
   const status = useStore((s) => s.status);
   const connected = useStore((s) => s.connected);
   return (
@@ -22,16 +22,14 @@ export function TopBar({ onPanels, onConnections }: { onPanels: () => void; onCo
           {status.cost.ttsChars > 0 && <span className="pill">voix {Math.round((status.cost.ttsChars / status.cost.ttsCharCap) * 100)} %</span>}
           {status.ttsNotice && <span className="pill warn">{status.ttsNotice}</span>}
           <span className="connectors">
-            {status.connectors.map((c) => (
-              <span key={c.id} className={`pill conn ${c.state}`} title={c.detail ?? 'connecté'}>
-                {c.label}{c.state === 'off' ? ' · non connecté' : c.state === 'error' ? ' · en panne' : ''}
-              </span>
+            {status.connectors.filter((c) => c.state !== 'off').map((c) => (
+              <span key={c.id} className={`pill conn ${c.state}`} title={c.detail ?? 'connecté'}>{c.label}{c.state === 'error' ? ' · en panne' : ''}</span>
             ))}
-            {!status.stt && <span className="pill conn off" title="manque OPENAI_API_KEY">Transcription · non connectée</span>}
-            {status.tts === 'browser' && !status.ttsNotice && <span className="pill conn off" title="manque ELEVENLABS_API_KEY">Voix navigateur</span>}
+            {status.tts === 'browser' && !status.ttsNotice && <span className="pill warn">voix de secours</span>}
           </span>
         </>
       )}
+      <button className="connections-toggle" onClick={onVoice}>Réglages voix</button>
       <button className="connections-toggle" onClick={onConnections}>Connexions</button>
       <button className="panels-toggle" onClick={onPanels}>Infos</button>
     </header>

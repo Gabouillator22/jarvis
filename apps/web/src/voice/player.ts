@@ -13,6 +13,8 @@ export class Player {
   onIdle?: () => void;
   onSpeaking?: () => void;
   private messageId = '';
+  private spokenFor = '';
+  private french = true;
 
   /** À appeler depuis un geste utilisateur (politique d'autoplay). */
   unlock() {
@@ -83,14 +85,15 @@ export class Player {
     return new Promise<void>((resolve) => {
       if (generation !== this.generation || !('speechSynthesis' in window)) return resolve();
       const utterance = new SpeechSynthesisUtterance(text);
-      const french = /[éèêàçù]|\b(je|vous|monsieur|le|la|les|une?|est|pas)\b/i.test(text);
+      // Une seule langue par réponse, sinon la voix change d'une phrase à l'autre.
+      if (this.spokenFor !== this.messageId) { this.spokenFor = this.messageId; this.french = /[éèêàçù]|\b(je|vous|monsieur|le|la|les|une?|est|pas)\b/i.test(text); }
+      const french = this.french;
       const lang = french ? 'fr' : 'en-GB';
       const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-').startsWith(lang));
-      const voice = voices.find((v) => (french ? /thomas|nicolas|henri|paul/i : /daniel|arthur|george|ryan|male/i).test(v.name)) ?? voices[0];
+      const rank = (v: SpeechSynthesisVoice) => (/premium|enhanced|natural|neural|amélior|supérieur/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + ((french ? /thomas|nicolas|henri|paul|jacques/i : /daniel|arthur|george|ryan/i).test(v.name) ? 1 : 0);
+      const voice = [...voices].sort((a, b) => rank(b) - rank(a))[0];
       if (voice) utterance.voice = voice;
       utterance.lang = french ? 'fr-FR' : 'en-GB';
-      utterance.pitch = 0.85;
-      utterance.rate = 1.05;
       let finished = false;
       const end = () => { if (!finished) { finished = true; clearTimeout(guard); clearInterval(beat); resolve(); } };
       // Certains navigateurs n'émettent jamais « end ».

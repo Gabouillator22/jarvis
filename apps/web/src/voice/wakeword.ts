@@ -13,6 +13,8 @@ export class WakeWord {
   private mel: Float32Array[] = [];
   private features: Float32Array[] = [];
   private seen = 0;
+  /** Dernier embedding calculé, partagé avec le wake word personnel. */
+  get latest() { return this.features.at(-1); }
 
   constructor(private ort: typeof Ort, private models: Models) {}
 
