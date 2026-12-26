@@ -191,7 +191,7 @@ export async function enableMic() {
       captureStart: () => { interrupt(); set({ listening: true, error: undefined }); recognize(); },
       utterance: (chunks) => {
         speechEnd = performance.now() - (mic?.listener.silenceMs ?? 600);
-        set({ listening: false, serverState: 'thinking' });
+        set(byBrowser && !recognizer ? { listening: false } : { listening: false, serverState: 'thinking' });
         if (byBrowser) recognizer?.stop();
         else if (useStore.getState().status?.stt === false) set({ serverState: 'idle', error: 'Pour me parler, ajoute la clé OpenAI dans Connexions.' });
         else if (socket?.readyState === WebSocket.OPEN) socket.send(encodeWav(chunks));

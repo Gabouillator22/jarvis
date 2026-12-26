@@ -112,3 +112,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--cyan); font-
   .topbar .pill:not(.bad):not(.warn), .topbar .connectors:not(:has(.warn, .error)) { display: none; }
   .topbar .brand { letter-spacing: .2em; }
 }
+@media (max-width: 900px) {
+  .topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .topbar .brand { margin-right: auto; }
+  .topbar .connections-toggle, .topbar .panels-toggle { position: static; margin-left: 0; white-space: nowrap; padding: 4px 8px; }
+  .topbar .pill.warn { display: none; }
+}
