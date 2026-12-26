@@ -63,3 +63,24 @@ it('une erreur de quota qu’Hermes renvoie comme réponse n’est jamais dite :
     expect(asked).toBe(1);
   }
 });
+
+it('cherche sur le web en n’envoyant que la question, et garde « my … » pour les comptes', async () => {
+  const w = await world(undefined, { env: { NOTION_TOKEN: 'test' } });
+  w.env.GROQ_API_KEY = 'gsk_test';
+  const bodies: any[] = [];
+  const brain = new SpareBrain(w.config, w.gateway, () => 'PROFIL PRIVÉ', (async (_u: string, init: any) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    return body.stream ? sse({ content: 'From Notion.' }) : Response.json({ choices: [{ message: { content: 'Rain in Bangkok【2†L1-L4】, sir.' } }] });
+  }) as typeof fetch);
+  let web = 0;
+  const events = { onDelta: () => {}, onWebSearch: () => web++ };
+  const ask = (text: string) => brain.run({ ...input, text, history: () => 'SECRET' }, events, signal());
+  expect((await ask('What is the weather in Bangkok?')).text).toBe('Rain in Bangkok, sir.');
+  expect(web).toBe(1);
+  expect(bodies[0].tools).toEqual([{ type: 'browser_search' }]);
+  expect(JSON.stringify(bodies[0])).not.toMatch(/PRIVÉ|SECRET/);
+  await ask('Search for La Forge in my Notion');
+  expect(web).toBe(1);
+  expect(bodies[1].tools.map((t: any) => t.function?.name)).toContain('notion_search');
+});
