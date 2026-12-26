@@ -35,6 +35,10 @@ hj config set mcp_servers.jarvis-gateway.headers.Authorization 'Bearer ${JARVIS_
 hj config set tools.tool_search.enabled off
 # Jarvis lit des mails et le web : ni terminal, ni fichiers, ni code sur le serveur.
 hj tools disable --platform api_server terminal file code_execution browser cronjob connections mobile_device image_gen
+# Notion est branché en direct, sans le clic de validation de Jarvis : lecture et création seulement.
+if grep -q '^  notion:' "$P/config.yaml"; then
+  agent python3 -I - "$P/config.yaml" notion notion-search notion-fetch notion-create-pages notion-query-data-sources < "$(dirname "${BASH_SOURCE[0]}")/mcp-include.py" | tee -a "$OUT"
+fi
 say "== Redémarrage de la passerelle Hermes"
 agent "$H" gateway restart </dev/null 2>&1 | tail -4 | tee -a "$OUT" || say "Redémarrage non confirmé"
 
