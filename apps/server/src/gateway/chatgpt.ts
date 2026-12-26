@@ -22,17 +22,17 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
   return [
     connector('gmail', 'Gmail', 'gmail.search_emails', [
       ['gmail.search_emails', tool({
-        name: 'gmail_search', level: 0, untrusted: true, filler: 'Je regarde tes mails.', description: 'Chercher des mails (syntaxe de recherche Gmail).',
+        name: 'gmail_search', level: 0, untrusted: true, filler: 'Checking your mail.', description: 'Chercher des mails (syntaxe de recherche Gmail).',
         input: z.object({ query: z.string().max(300).default('newer_than:7d in:inbox'), max: z.number().int().min(1).max(15).default(8) }),
         run: async (a) => ({ data: ((await call('gmail.search_emails', { query: a.query, max_results: a.max })).emails ?? []).map((e: any) => ({ threadId: e.thread_id, messages: e.id, de: e.from_, a: e.to, objet: e.subject, date: e.email_ts, extrait: e.snippet })) }),
       })],
       ['gmail.read_email_thread', tool({
-        name: 'gmail_read', level: 0, untrusted: true, filler: 'Je lis le fil.', description: 'Lire un fil Gmail.',
+        name: 'gmail_read', level: 0, untrusted: true, filler: 'Reading the thread.', description: 'Lire un fil Gmail.',
         input: z.object({ threadId: z.string().min(1).max(100) }),
         run: async (a) => ({ data: clip(await call('gmail.read_email_thread', { thread_id: a.threadId, max_messages: 6 })) }),
       })],
       ['gmail.create_draft', tool({
-        name: 'gmail_create_draft', level: 1, filler: 'Je prépare le brouillon.', description: 'Créer un brouillon Gmail (rien n’est envoyé).',
+        name: 'gmail_create_draft', level: 1, filler: 'Drafting it now.', description: 'Créer un brouillon Gmail (rien n’est envoyé).',
         input: mail, title: (a) => `Brouillon à ${a.to.join(', ')} : ${a.subject}`,
         run: async (a) => { await sendMail('gmail.create_draft', a); return { data: { ok: true } }; },
       })],
@@ -44,7 +44,7 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
     ]),
     connector('calendar', 'Agenda', 'google_calendar.search', [
       ['google_calendar.search', tool({
-        name: 'calendar_events', level: 0, filler: 'Je regarde ton agenda.', description: 'Événements Google Agenda entre deux dates ISO 8601 avec fuseau.',
+        name: 'calendar_events', level: 0, filler: 'Checking your calendar.', description: 'Événements Google Agenda entre deux dates ISO 8601 avec fuseau.',
         input: z.object({ from: iso, to: iso, q: z.string().max(100).optional() }),
         run: async (a) => {
           const events = (await call('google_calendar.search', { time_min: a.from, time_max: a.to, max_results: 30, ...(a.q ? { query: a.q } : {}) })).events ?? [];
@@ -55,7 +55,7 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
         },
       })],
       ['google_calendar.create_event', tool({
-        name: 'calendar_create_event', filler: "J'ajoute à l'agenda.", description: 'Créer un événement. Avec des participants (invitation), Gabriel doit valider.',
+        name: 'calendar_create_event', filler: 'Adding it to your calendar.', description: 'Créer un événement. Avec des participants (invitation), Gabriel doit valider.',
         level: (a) => (a.attendees?.length ? 2 : 1),
         input: z.object({ summary: z.string().min(1).max(200), start: iso, end: iso, description: z.string().max(4000).optional(), attendees: z.array(z.email()).max(20).optional() }),
         title: (a) => (a.attendees?.length ? `Inviter ${a.attendees.join(', ')} : ${a.summary}` : `Événement : ${a.summary}`),
@@ -64,7 +64,7 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
     ]),
     connector('drive', 'Drive', 'google_drive.search', [
       ['google_drive.search', tool({
-        name: 'drive_search', level: 0, untrusted: true, filler: 'Je cherche dans Drive.', description: 'Chercher des fichiers Drive.',
+        name: 'drive_search', level: 0, untrusted: true, filler: 'Searching Drive.', description: 'Chercher des fichiers Drive.',
         input: z.object({ query: z.string().min(1).max(200) }),
         run: async (a) => ({ data: ((await call('google_drive.search', { query: a.query, topn: 10 })).results ?? []).map((f: any) => ({ titre: f.title, type: f.mime_type, modifie: f.updated_at, url: f.url })) }),
       })],
@@ -76,7 +76,7 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
     ]),
     connector('github', 'GitHub', 'github.search_issues', [
       ['github.search_issues', tool({
-        name: 'github_search', level: 0, untrusted: true, filler: 'Je regarde GitHub.', description: 'Issues et pull requests (syntaxe de recherche GitHub).',
+        name: 'github_search', level: 0, untrusted: true, filler: 'Checking GitHub.', description: 'Issues et pull requests (syntaxe de recherche GitHub).',
         input: z.object({ query: z.string().max(300).default('involves:@me is:open'), max: z.number().int().min(1).max(30).default(10) }),
         run: async (a) => ({ data: ((await call('github.search_issues', { query: a.query, topn: a.max, sort: 'updated' })).issues ?? []).map((i: any) => ({ id: i.id ?? i.url, titre: i.title, numero: i.number, etat: i.state, modifie: i.updated_at, url: i.html_url ?? i.url })) }),
       })],
@@ -89,7 +89,7 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
     ]),
     connector('notion', 'Notion', 'notion.search', [
       ['notion.search', tool({
-        name: 'notion_search', level: 0, untrusted: true, filler: 'Je cherche dans Notion.', description: 'Chercher des pages Notion.',
+        name: 'notion_search', level: 0, untrusted: true, filler: 'Searching Notion.', description: 'Chercher des pages Notion.',
         input: z.object({ query: z.string().min(1).max(200) }),
         run: async (a) => ({ data: clip(await call('notion.search', { query: a.query, page_size: 8 })) }),
       })],
@@ -101,7 +101,7 @@ export function chatgptConnectors(apps: Apps, available: Set<string>, timeZone: 
     ]),
     connector('slack', 'Slack', 'slack.slack_search_public_and_private', [
       ['slack.slack_search_public_and_private', tool({
-        name: 'slack_search', level: 0, untrusted: true, filler: 'Je regarde Slack.', description: 'Chercher des messages Slack.',
+        name: 'slack_search', level: 0, untrusted: true, filler: 'Checking Slack.', description: 'Chercher des messages Slack.',
         input: z.object({ query: z.string().min(1).max(300) }),
         run: async (a) => ({ data: clip(await call('slack.slack_search_public_and_private', { natural_language_query: a.query, limit: 10 }), 8000) }),
       })],

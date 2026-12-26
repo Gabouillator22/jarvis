@@ -44,7 +44,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
       read('list_goals', 'Objectifs chiffrés et rythme nécessaire (argent en USD).', z.object({}), 'Je regarde tes objectifs.'),
       tool({
         name: 'endurance_create_task', description: 'Créer une tâche dans Endurance.', level: 1,
-        input: z.object({ ...fields, title: z.string().min(1).max(200) }), filler: 'Je note la tâche.',
+        input: z.object({ ...fields, title: z.string().min(1).max(200) }), filler: 'Noting the task.',
         title: (a) => `Tâche : ${a.title}`,
         run: async (a) => { const task = await call('create_task', a); return { data: task, undo: { id: task.id } }; },
         // Endurance n'a pas de suppression : annuler = passer la tâche en « Cancelled ».
@@ -52,7 +52,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
       }),
       tool({
         name: 'endurance_update_task', description: 'Modifier une tâche existante.', level: 1,
-        input: z.object({ task_id: z.string().min(1), ...fields }), filler: 'Je mets la tâche à jour.',
+        input: z.object({ task_id: z.string().min(1), ...fields }), filler: 'Updating the task.',
         title: (a) => `Mise à jour de tâche${a.title ? ` : ${a.title}` : ''}`,
         run: async (a) => {
           const before = ((await call('list_tasks', { limit: 200 })) as any[]).find((t) => t.id === a.task_id);

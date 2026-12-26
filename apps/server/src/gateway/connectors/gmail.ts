@@ -37,7 +37,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
     probe: async () => { await google.api(`${base}/profile`); },
     tools: [
       tool({
-        name: 'gmail_search', level: 0, untrusted: true, filler: 'Je regarde tes mails.',
+        name: 'gmail_search', level: 0, untrusted: true, filler: 'Checking your mail.',
         description: 'Chercher des fils Gmail (syntaxe de recherche Gmail). Vide = fils récents.',
         input: z.object({ query: z.string().max(300).default('newer_than:7d in:inbox'), max: z.number().int().min(1).max(15).default(8) }),
         run: async ({ query, max }) => {
@@ -51,7 +51,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
         },
       }),
       tool({
-        name: 'gmail_read', level: 0, untrusted: true, filler: 'Je lis le fil.',
+        name: 'gmail_read', level: 0, untrusted: true, filler: 'Reading the thread.',
         description: 'Lire un fil Gmail.',
         input: z.object({ threadId: z.string().min(1).max(100) }),
         run: async ({ threadId }) => {
@@ -60,7 +60,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
         },
       }),
       tool({
-        name: 'gmail_create_draft', level: 1, filler: 'Je prépare le brouillon.',
+        name: 'gmail_create_draft', level: 1, filler: 'Drafting it now.',
         description: 'Créer un brouillon Gmail (rien n’est envoyé).',
         input: mail,
         title: (a) => `Brouillon à ${a.to.join(', ')} : ${a.subject}`,

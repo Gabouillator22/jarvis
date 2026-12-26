@@ -118,3 +118,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--cyan); font-
   .topbar .connections-toggle, .topbar .panels-toggle { position: static; margin-left: 0; white-space: nowrap; padding: 4px 8px; }
   .topbar .pill.warn { display: none; }
 }
+.connection select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 100%; margin: 8px 0; font: inherit; }
+.meter { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.meter div { height: 100%; width: 0; background: var(--cyan); }

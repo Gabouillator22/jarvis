@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { withoutWake } from '../src/app.js';
 import { ElevenLabsTts } from '../src/speech/elevenlabs.js';
+import { ElevenLabsStt, firstReady } from '../src/speech/elevenlabs-stt.js';
+import { OpenAiStt } from '../src/speech/openai-stt.js';
 import { world } from './helpers.js';
 
 it('retire le mot d’éveil en tête, et seulement là', () => {
@@ -25,8 +27,20 @@ it('ElevenLabs : bonne voix, français imposé, qualité 128 kb/s, liste sans la
   expect(calls[0]!.url).toContain('/choisie/stream?output_format=mp3_44100_128');
   expect(calls[0]!.body.language_code).toBe('fr');
   expect(calls[1]!.url).toContain('/essai/');
-  expect(calls[1]!.body.language_code).toBeUndefined();
+  expect(calls[1]!.body.language_code).toBe('en');
   const voices = await tts.voices();
   expect(voices.map((v) => v.name)).toEqual(['Paul', 'Anglais']);
   expect(JSON.stringify(voices)).not.toContain('cle-secrete');
+});
+
+it('transcrit avec ElevenLabs quand il n’y a pas de clé OpenAI', async () => {
+  const w = await world();
+  w.env.ELEVENLABS_API_KEY = 'cle';
+  let sent: FormData | undefined;
+  const eleven = new ElevenLabsStt(w.config, w.costs, (async (_u: string, init: any) => { sent = init.body; return Response.json({ text: ' hello ' }); }) as typeof fetch);
+  const stt = firstReady(new OpenAiStt(w.config, w.costs), eleven);
+  expect(stt.ready()).toBe(true);
+  expect(await stt.transcribe(Buffer.alloc(32_044))).toBe('hello');
+  expect(sent!.get('model_id')).toBe('scribe_v2');
+  expect(w.costs.monthUsd()).toBe(0);
 });

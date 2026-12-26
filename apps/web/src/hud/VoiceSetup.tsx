@@ -1,10 +1,55 @@
 import { useEffect, useRef, useState } from 'react';
-import { browserStt, enableMic, getMic, useStore } from '../store';
+import { browserStt, enableMic, getMic, selectMic, useStore } from '../store';
 import type { Features } from '../voice/personal';
 
 const TAKES = 4;
 const SENTENCE = 'Ce matin je prépare trois relances, puis je regarde mon agenda et mes messages.';
 interface Voice { id: string; name: string; detail: string; french: boolean }
+
+/** Quel micro, et est-ce qu'il capte : la jauge bouge quand on parle. */
+function Microphone() {
+  const micOn = useStore((s) => s.micOn);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    void enableMic();
+  }, []);
+  useEffect(() => {
+    if (!micOn) return;
+    void navigator.mediaDevices.enumerateDevices().then((all) => setDevices(all.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default')));
+    const data = new Uint8Array(512);
+    let frame = 0;
+    const draw = () => {
+      const analyser = getMic()?.analyser;
+      if (analyser && bar.current) {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (const v of data) sum += ((v - 128) / 128) ** 2;
+        bar.current.style.width = `${Math.min(100, Math.sqrt(sum / data.length) * 500)}%`;
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(frame);
+  }, [micOn]);
+  const current = getMic();
+  const selected = devices.find((d) => d.deviceId === current?.deviceId || d.label === current?.label)?.deviceId ?? '';
+  return (
+    <section className="connection">
+      <h2>Ton micro</h2>
+      {micOn ? (
+        <>
+          <select value={selected} onChange={(e) => void selectMic(e.target.value)} aria-label="Micro">
+            {!selected && <option value="">{current?.label}</option>}
+            {devices.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label}</option>)}
+          </select>
+          <div className="meter"><div ref={bar} /></div>
+          <p className="meta">Parle : la barre doit bouger nettement. Sinon, choisis un autre micro.</p>
+        </>
+      ) : <p className="meta">Autorise le micro dans le navigateur.</p>}
+    </section>
+  );
+}
 
 function Training() {
   const { micOn, wakeTrained } = useStore();
@@ -82,7 +127,7 @@ function Voices({ onConnections }: { onConnections: () => void }) {
     <section className="connection">
       <h2>Sa voix</h2>
       {status?.tts === 'browser' && <p className="error">{status.ttsNotice ?? 'Tu entends la voix de secours du navigateur. La vraie voix demande une clé ElevenLabs.'}</p>}
-      {status?.stt === false && <p className="error">{browserStt ? 'Transcription de secours par le navigateur (Chrome envoie l’audio à Google). La clé OpenAI la rend plus fiable.' : 'Pour te comprendre, il faut une clé OpenAI.'}</p>}
+      {status?.stt === false && <p className="error">{browserStt ? 'Transcription de secours par le navigateur (Chrome envoie l’audio à Google). La clé OpenAI la rend plus fiable.' : 'Pour te comprendre, il faut une clé ElevenLabs ou OpenAI.'}</p>}
       {(status?.tts === 'browser' || status?.stt === false) && <div className="row"><button className="primary" onClick={onConnections}>Ajouter les clés</button></div>}
       {error && <p className="error" role="alert">{error}</p>}
       {voices?.map((v) => (
@@ -103,6 +148,7 @@ export function VoiceSetup({ onClose, onConnections }: { onClose: () => void; on
     <div className="modal" role="dialog" aria-modal="true" aria-label="Voix" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="sheet">
         <header><h2>Voix</h2><button autoFocus onClick={onClose}>Fermer</button></header>
+        <Microphone />
         <Training />
         <Voices onConnections={onConnections} />
       </div>

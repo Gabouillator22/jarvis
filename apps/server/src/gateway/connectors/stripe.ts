@@ -17,7 +17,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
     probe: async () => { await api('charges?limit=1'); },
     tools: [
       tool({
-        name: 'stripe_payments', level: 0, untrusted: true, filler: 'Je regarde les paiements.', description: 'Paiements Stripe récents (montants dans la devise indiquée).',
+        name: 'stripe_payments', level: 0, untrusted: true, filler: 'Checking the payments.', description: 'Paiements Stripe récents (montants dans la devise indiquée).',
         input: z.object({ days: z.number().int().min(1).max(90).default(30) }),
         run: async (a) => {
           const since = Math.floor(Date.now() / 1000) - a.days * 86_400;

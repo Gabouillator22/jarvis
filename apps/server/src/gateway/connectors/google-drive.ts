@@ -13,7 +13,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
     probe: async () => { await google.api(`${base}?pageSize=1`); },
     tools: [
       tool({
-        name: 'drive_search', level: 0, untrusted: true, filler: 'Je cherche dans Drive.', description: 'Chercher des fichiers Drive par mots contenus.',
+        name: 'drive_search', level: 0, untrusted: true, filler: 'Searching Drive.', description: 'Chercher des fichiers Drive par mots contenus.',
         input: z.object({ query: z.string().min(1).max(200) }),
         run: async (a) => {
           const q = `fullText contains '${a.query.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}' and trashed = false`;

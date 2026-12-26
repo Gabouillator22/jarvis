@@ -17,6 +17,7 @@ export class ElevenLabsTts implements TextToSpeech {
 
   async voices(): Promise<Voice[]> {
     const res = await this.f('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': this.config.env.ELEVENLABS_API_KEY! }, signal: AbortSignal.timeout(10_000) });
+    if (res.status === 401) throw new Error('Liste des voix refusée : active « Voices : Read » sur ta clé ElevenLabs.');
     if (!res.ok) throw new Error(`Liste des voix refusée par ElevenLabs (${res.status})`);
     const { voices } = (await res.json()) as { voices: { voice_id: string; name: string; labels?: Record<string, string>; verified_languages?: { language: string }[] }[] };
     return voices.map((v) => ({
@@ -38,7 +39,7 @@ export class ElevenLabsTts implements TextToSpeech {
       body: JSON.stringify({
         text, model_id: this.config.env.ELEVENLABS_MODEL || 'eleven_flash_v2_5',
         // Langue imposée : sinon une phrase courte peut partir avec le mauvais accent.
-        ...(FRENCH.test(text) ? { language_code: 'fr' } : {}),
+        language_code: FRENCH.test(text) ? 'fr' : 'en',
         ...(options.previous ? { previous_text: options.previous } : {}),
         voice_settings: { stability: 0.45, similarity_boost: 0.8 },
       }),

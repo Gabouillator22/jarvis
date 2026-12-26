@@ -14,7 +14,7 @@ const factory: ConnectorFactory = ({ env, fetch, config }) => {
     probe: async () => { await google.api(`${base}?maxResults=1`); },
     tools: [
       tool({
-        name: 'calendar_events', level: 0, filler: 'Je regarde ton agenda.',
+        name: 'calendar_events', level: 0, filler: 'Checking your calendar.',
         description: 'Événements Google Agenda entre deux dates ISO 8601 avec fuseau.',
         input: z.object({ from: iso, to: iso, q: z.string().max(100).optional() }),
         run: async ({ from, to, q }) => {
@@ -30,7 +30,7 @@ const factory: ConnectorFactory = ({ env, fetch, config }) => {
         },
       }),
       tool({
-        name: 'calendar_create_event', filler: "J'ajoute à l'agenda.",
+        name: 'calendar_create_event', filler: 'Adding it to your calendar.',
         description: 'Créer un événement. Avec des participants (invitation), Gabriel doit valider.',
         level: (a) => (a.attendees?.length ? 2 : 1),
         input: z.object({ summary: z.string().min(1).max(200), start: iso, end: iso, description: z.string().max(4000).optional(), attendees: z.array(z.email()).max(20).optional() }),

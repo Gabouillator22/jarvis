@@ -23,7 +23,7 @@ export interface TurnRequest {
   optional?: boolean;
 }
 
-const DEEP = /(rédige|réécris|écris|analyse|compare|stratégie|propose|prépare|fiche|débrief|entretien|proposition)/i;
+const DEEP = /(draft|write|rewrite|analy[sz]e|strategy|proposal|prepare|debrief|rédige|réécris|écris|analyse|compare|stratégie|propose|prépare|fiche|débrief|entretien|proposition)/i;
 export const modeFor = (text: string): Mode => (DEEP.test(text) ? 'deep' : 'fast');
 
 /** Un seul fil partagé entre voix, chat, Telegram et tâches planifiées : un tour à la fois. */

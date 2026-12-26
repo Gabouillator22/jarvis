@@ -19,6 +19,7 @@ import { Memories } from './memory.js';
 import { instructions } from './persona.js';
 import { Scheduler } from './scheduler.js';
 import { ElevenLabsTts } from './speech/elevenlabs.js';
+import { ElevenLabsStt, firstReady } from './speech/elevenlabs-stt.js';
 import { OpenAiStt } from './speech/openai-stt.js';
 import { Telegram } from './telegram.js';
 
@@ -37,7 +38,7 @@ const mcpToken = randomBytes(32).toString('hex');
 const brain: Brain = config.brain === 'api'
   ? new ApiBrain(config, costs, () => instructions(config))
   : new CodexBrain({ config, mcpToken, mcpUrl: `http://127.0.0.1:${config.port}/mcp`, instructions: () => instructions(config) });
-const stt = new OpenAiStt(config, costs);
+const stt = firstReady(new OpenAiStt(config, costs), new ElevenLabsStt(config, costs));
 const tts = new ElevenLabsTts(config, costs);
 const conversation = new Conversation(db, brain, gateway, memories, tts, config.tz);
 let pageCount = () => 0;

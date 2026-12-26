@@ -25,7 +25,7 @@ const factory: ConnectorFactory = ({ env, fetch }) => {
     probe: async () => { await api('user'); },
     tools: [
       tool({
-        name: 'github_search', level: 0, untrusted: true, filler: 'Je regarde GitHub.',
+        name: 'github_search', level: 0, untrusted: true, filler: 'Checking GitHub.',
         description: 'Issues et pull requests (syntaxe de recherche GitHub).',
         input: z.object({ query: z.string().max(300).default('involves:@me is:open'), max: z.number().int().min(1).max(30).default(10) }),
         run: async (a) => ({ data: (await api(`search/issues?${new URLSearchParams({ q: a.query, per_page: String(a.max), sort: 'updated', advanced_search: 'true' })}`)).items.map(item) }),

@@ -171,6 +171,15 @@ function recognize() {
 
 export const getMic = () => mic;
 
+/** Change de micro sans recharger la page. */
+export async function selectMic(deviceId: string) {
+  localStorage.setItem('jarvis.mic', deviceId);
+  mic?.stop();
+  mic = undefined;
+  set({ micOn: false, listening: false });
+  await enableMic();
+}
+
 /** À l'ouverture : si le micro est déjà autorisé, Jarvis écoute sans qu'on ait à cliquer. */
 export async function autoMic() {
   try {
@@ -193,7 +202,7 @@ export async function enableMic() {
         speechEnd = performance.now() - (mic?.listener.silenceMs ?? 600);
         set(byBrowser && !recognizer ? { listening: false } : { listening: false, serverState: 'thinking' });
         if (byBrowser) recognizer?.stop();
-        else if (useStore.getState().status?.stt === false) set({ serverState: 'idle', error: 'Pour me parler, ajoute la clé OpenAI dans Connexions.' });
+        else if (useStore.getState().status?.stt === false) set({ serverState: 'idle', error: 'Pour me parler, ajoute une clé ElevenLabs ou OpenAI dans Connexions.' });
         else if (socket?.readyState === WebSocket.OPEN) socket.send(encodeWav(chunks));
       },
       cancelled: () => { recognizer?.abort(); recognizer = undefined; set({ listening: false }); },

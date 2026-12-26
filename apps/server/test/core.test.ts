@@ -54,7 +54,7 @@ describe('voix et muet', () => {
     const run = real.run;
     real.run = async (a) => { await new Promise((r) => setTimeout(r, 30)); return run(a); };
     await w.conversation.submit({ text: 'Mon agenda ?', channel: 'voice', sink: () => {} });
-    expect(w.spoken).toEqual(['Je regarde ton agenda.', 'Rien aujourd’hui sur ton agenda.']);
+    expect(w.spoken).toEqual(['Checking your calendar.', 'Rien aujourd’hui sur ton agenda.']);
   });
   it('choisit le modèle long pour rédiger', () => {
     expect(modeFor('Rédige la relance pour Paul')).toBe('deep');

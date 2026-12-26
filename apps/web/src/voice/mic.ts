@@ -37,7 +37,12 @@ export async function startMic(events: ListenerEvents, speaking: () => boolean, 
   await wakeword.reset();
   const vad = new Vad(ort, silero!);
 
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const chosen = localStorage.getItem('jarvis.mic');
+  // Le micro choisi peut avoir été débranché : on retombe sur celui par défaut.
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: chosen ? { ...audio, deviceId: { exact: chosen } } : audio })
+    .catch((e: Error) => { if (!chosen) throw e; return navigator.mediaDevices.getUserMedia({ audio }); });
+  const track = stream.getAudioTracks()[0]!;
   const context = new AudioContext({ sampleRate: 16000 });
   const url = URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' }));
   await context.audioWorklet.addModule(url);
@@ -91,7 +96,7 @@ export async function startMic(events: ListenerEvents, speaking: () => boolean, 
         const over = features.length * 80 >= maxMs;
         if ((spoke >= 4 && silent >= silenceMs) || over) {
           tap = undefined;
-          if (spoke < 4) reject(new Error("Je n'ai rien entendu. Vérifie le micro choisi dans le navigateur."));
+          if (spoke < 4) reject(new Error(`Je n'ai rien entendu. Micro utilisé : ${track.label}. Choisis-en un autre ci-dessus.`));
           else resolve({ features, voice });
         }
       };
@@ -101,6 +106,8 @@ export async function startMic(events: ListenerEvents, speaking: () => boolean, 
   return {
     listener,
     analyser,
+    label: track.label,
+    deviceId: track.getSettings().deviceId,
     trained: () => Boolean(calibration),
     /** Une prise de « Hey Jarvis ». */
     async takeWake() { const t = await take(5000, 480); return trim(t.features, t.voice); },

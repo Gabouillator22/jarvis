@@ -212,7 +212,9 @@ export async function buildApp(d: AppDeps) {
           d.conversation.interrupt();
           send({ t: 'state', state: 'thinking' });
           const started = Date.now();
-          const text = withoutWake(await d.stt.transcribe(raw as Buffer, signal));
+          const heard = await d.stt.transcribe(raw as Buffer, signal);
+          if (!heard && !signal.aborted) send({ t: 'error', message: 'I did not catch that. Please try again.' });
+          const text = withoutWake(heard);
           if (signal.aborted) return;
           if (!text) return send({ t: 'state', state: 'idle' });
           await turn(text, 'voice', { stt: Date.now() - started });

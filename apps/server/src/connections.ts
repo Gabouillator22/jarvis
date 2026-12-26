@@ -30,7 +30,7 @@ export const CATALOG: Entry[] = [
     help: 'Nécessaire pour te comprendre à la voix. Fixe un plafond de 4 $ par mois.',
     fields: [{ env: 'OPENAI_API_KEY', label: 'Clé API', secret: true }] },
   { id: 'elevenlabs', label: 'Voix (ElevenLabs)', url: 'https://elevenlabs.io/app/settings/api-keys',
-    help: 'Sans clé, la voix du navigateur est utilisée. La voix par défaut est « Daniel », britannique.',
+    help: 'Sert à sa voix et à la transcription de la tienne (droits Text to Speech, Speech to Text, Voices). La voix par défaut est « Daniel », britannique.',
     fields: [{ env: 'ELEVENLABS_API_KEY', label: 'Clé API', secret: true }, { env: 'ELEVENLABS_VOICE_ID', label: 'Identifiant de voix', optional: true, pattern: /^\w+$/ }] },
 ];
 
