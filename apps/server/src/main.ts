@@ -10,9 +10,11 @@ import { Connections } from './connections.js';
 import { Conversation } from './conversation.js';
 import { Costs } from './costs.js';
 import { openDb } from './db.js';
+import { ChatGptApps } from './gateway/apps.js';
+import { chatgptConnectors } from './gateway/chatgpt.js';
 import { Gateway } from './gateway/gateway.js';
 import { GoogleOAuth } from './google-oauth.js';
-import { loadConnectors } from './gateway/load.js';
+import { loadConnectors, preferKeys } from './gateway/load.js';
 import { Memories } from './memory.js';
 import { instructions } from './persona.js';
 import { Scheduler } from './scheduler.js';
@@ -40,8 +42,16 @@ const tts = new ElevenLabsTts(config, costs);
 const conversation = new Conversation(db, brain, gateway, memories, tts, config.tz);
 let pageCount = () => 0;
 const telegram = new Telegram({ token: config.env.TELEGRAM_BOT_TOKEN, ownerId: config.env.TELEGRAM_OWNER_ID, conversation, gateway, pageOpen: () => pageCount() > 0 });
+const apps = new ChatGptApps(config);
+/** Ce qui est déjà branché sur le compte ChatGPT n'a besoin d'aucune clé. */
+const connectAll = async () => {
+  const keyed = await loadConnectors(connectorDeps);
+  const available = await apps.available().catch((e: Error) => { console.error(`Connecteurs ChatGPT : ${e.message}`); return new Set<string>(); });
+  gateway.load(preferKeys(keyed, chatgptConnectors(apps, available, config.tz)));
+};
 const reload = async () => {
-  gateway.load(await loadConnectors(connectorDeps));
+  apps.close();
+  await connectAll();
   tts.notice = undefined;
   telegram.configure(config.env.TELEGRAM_BOT_TOKEN, config.env.TELEGRAM_OWNER_ID);
   await gateway.probe();
@@ -56,7 +66,7 @@ pageCount = clientCount;
 // Boucle locale uniquement : l'accès distant passe par tailscale serve.
 await app.listen({ host: '127.0.0.1', port: config.port });
 console.log(`Jarvis écoute sur http://127.0.0.1:${config.port}`);
-void gateway.probe();
+void connectAll().then(() => { brain.reset(); return gateway.probe(); }).then(() => brain.prewarm()).catch((e: Error) => console.error(e.message));
 brain.prewarm().catch((e: Error) => console.error(`Cerveau : ${e.message}`));
 telegram.start();
 const scheduler = new Scheduler(db, gateway, conversation, brain, config.tz, undefined, Number(config.env.JARVIS_WATCH_MINUTES ?? 30));
@@ -67,6 +77,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     scheduler.stop();
     telegram.stop();
     brain.close();
+    apps.close();
     void app.close().finally(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   });

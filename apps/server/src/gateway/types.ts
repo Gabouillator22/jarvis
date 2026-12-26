@@ -24,6 +24,8 @@ export interface Tool<A = any> {
 export interface Connector {
   id: string;
   label: string;
+  /** Origine affichée, ex. « via ChatGPT ». */
+  via?: string;
   /** Variables d'environnement manquantes. Non vide = « non connecté ». */
   missing: string[];
   tools: Tool[];

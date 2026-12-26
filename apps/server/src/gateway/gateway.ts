@@ -45,7 +45,7 @@ export class Gateway extends EventEmitter {
     this.health.clear();
     for (const connector of connectors) {
       const off = connector.missing.length > 0;
-      this.health.set(connector.id, { id: connector.id, label: connector.label, state: off ? 'off' : 'ok', detail: off ? `manque ${connector.missing.join(', ')}` : undefined });
+      this.health.set(connector.id, { id: connector.id, label: connector.label, state: off ? 'off' : 'ok', detail: off ? `manque ${connector.missing.join(', ')}` : connector.via });
       if (off) continue;
       for (const t of connector.tools) {
         if (this.tools.has(t.name)) throw new Error(`Outil en double : ${t.name}`);
@@ -71,7 +71,7 @@ export class Gateway extends EventEmitter {
     }));
   }
   private setHealth(c: Connector, ok: boolean, detail?: string) {
-    this.health.set(c.id, { id: c.id, label: c.label, state: ok ? 'ok' : 'error', detail: detail?.slice(0, 200) });
+    this.health.set(c.id, { id: c.id, label: c.label, state: ok ? 'ok' : 'error', detail: detail?.slice(0, 200) ?? c.via });
     this.emit('health');
   }
 

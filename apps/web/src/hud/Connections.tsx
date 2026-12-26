@@ -17,6 +17,7 @@ function Row({ c, connectors, onChange }: { c: Connection; connectors: Connector
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const broken = connectors.find((s) => (CONNECTORS[c.id] ?? [c.id]).includes(s.id) && s.state === 'error');
+  const viaChatGpt = !c.connected && connectors.some((s) => (CONNECTORS[c.id] ?? [c.id]).includes(s.id) && s.state === 'ok' && s.detail === 'via ChatGPT');
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -26,8 +27,9 @@ function Row({ c, connectors, onChange }: { c: Connection; connectors: Connector
     <details className="connection">
       <summary>
         <span>{c.label}</span>
-        <span className={`pill ${broken ? 'warn' : c.connected ? 'ok' : ''}`}>{broken ? 'en panne' : c.connected ? 'connecté' : 'non connecté'}</span>
+        <span className={`pill ${broken ? 'warn' : c.connected || viaChatGpt ? 'ok' : ''}`}>{broken ? 'en panne' : c.connected ? 'connecté' : viaChatGpt ? 'connecté via ChatGPT' : 'non connecté'}</span>
       </summary>
+      {viaChatGpt && <p className="meta">Rien à faire : Jarvis utilise la connexion de ton compte ChatGPT. Les champs ci-dessous sont facultatifs.</p>}
       <p className="meta">{c.help} {c.url && <a href={c.url} target="_blank" rel="noreferrer">Ouvrir la page des clés</a>}</p>
       {c.oauth === 'google' && <p className="meta">URI de redirection : <code>{location.origin}/api/oauth/google/callback</code></p>}
       {broken?.detail && <p className="error">{broken.detail}</p>}
@@ -64,7 +66,7 @@ export function ConnectionsMenu({ onClose }: { onClose: () => void }) {
     <div className="modal" role="dialog" aria-modal="true" aria-label="Connexions" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="sheet">
         <header><h2>Connexions</h2><button autoFocus onClick={onClose}>Fermer</button></header>
-        <p className="meta">Les clés sont enregistrées sur ton serveur et ne reviennent jamais dans la page.</p>
+        <p className="meta">Gmail, Agenda, Drive, Slack et les autres applications branchées dans <a href="https://chatgpt.com/apps" target="_blank" rel="noreferrer">ChatGPT</a> fonctionnent sans clé. Les clés saisies ici restent sur ton serveur.</p>
         {alerts === 'default' && <button onClick={() => void Notification.requestPermission().then(setAlerts)}>Activer les notifications</button>}
         {error && <p className="error">{error}</p>}
         {view?.connections.map((c) => <Row key={c.id} c={c} connectors={view.connectors} onChange={setView} />)}
