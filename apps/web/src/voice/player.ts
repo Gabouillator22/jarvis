@@ -14,6 +14,8 @@ export class Player {
   onIdle?: () => void;
   onSpeaking?: () => void;
   private messageId = '';
+  /** Réponse coupée : ses phrases encore en route ne doivent plus se faire entendre. */
+  private cut = '';
   private spokenFor = '';
   private french = true;
   /** Voix libre calculée sur l'appareil ; absente = voix du navigateur. */
@@ -52,6 +54,7 @@ export class Player {
   }
 
   private add(messageId: string, item: Item) {
+    if (messageId === this.cut) return;
     if (messageId !== this.messageId) { this.messageId = messageId; this.queue = []; }
     this.queue.push(item);
     this.queue.sort((a, b) => a.seq - b.seq);
@@ -125,6 +128,7 @@ export class Player {
   stop() {
     this.generation++;
     this.queue = [];
+    if (this.messageId) this.cut = this.messageId;
     this.messageId = '';
     try { this.source?.stop(); } catch { /* déjà arrêtée */ }
     if ('speechSynthesis' in window) speechSynthesis.cancel();

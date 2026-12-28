@@ -100,7 +100,7 @@ export class Gateway extends EventEmitter {
 
     const callId = randomUUID();
     const started = Date.now();
-    this.emit('tool', { callId, connector: connector.id, tool: name, phase: 'start' });
+    this.emit('tool', { callId, connector: connector.id, tool: name, phase: 'start', label: t.label?.(args) });
     try {
       const out = await t.run(args);
       this.record(connector.id, name, started, true);
@@ -197,12 +197,14 @@ export class Gateway extends EventEmitter {
     this.move(id, 'approved', 'executing');
     this.emit('action', this.get(id));
     const started = Date.now();
-    this.emit('tool', { callId: id, connector: current.connector, tool: current.tool, phase: 'start' });
+    this.emit('tool', { callId: id, connector: current.connector, tool: current.tool, phase: 'start', label: entry.tool.label?.(args) });
     try {
       const out = await entry.tool.run(entry.tool.input.parse(args));
       this.record(current.connector, current.tool, started, true);
       this.emit('tool', { callId: id, connector: current.connector, tool: current.tool, phase: 'end', ok: true });
       if (out.undo !== undefined && entry.tool.undo) this.db.prepare('update actions set undo=? where id=?').run(JSON.stringify(out.undo), id);
+      const text = entry.tool.report?.(out.data);
+      if (text) this.emit('report', text);
       return this.finish(id, 'done', 'Fait');
     } catch (e) {
       this.record(current.connector, current.tool, started, false);

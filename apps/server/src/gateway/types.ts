@@ -18,6 +18,10 @@ export interface Tool<A = any> {
   /** Phrase courte et vraie dite si l'outil dure plus de 2 s. */
   filler?: string;
   title?: (args: A) => string;
+  /** À qui l'appel s'adresse, pour l'écran. */
+  label?: (args: A) => string;
+  /** Texte à dire après une validation par clic, quand personne n'attend plus le résultat. */
+  report?: (data: unknown) => string | undefined;
   run: (args: A) => Promise<RunResult>;
   undo?: (data: any) => Promise<void>;
 }
@@ -34,7 +38,9 @@ export interface Connector {
   probe?: () => Promise<void>;
 }
 
-export interface ConnectorDeps { config: Config; env: NodeJS.ProcessEnv; memories: Memories; fetch: typeof fetch; mac?: MacHub }
+export interface ConnectorDeps { config: Config; env: NodeJS.ProcessEnv; memories: Memories; fetch: typeof fetch; mac?: MacHub;
+  /** Annoncer quelque chose à Gabriel hors d'un tour. */
+  tell?: (text: string) => void; agentWaitMs?: number }
 export type ConnectorFactory = (deps: ConnectorDeps) => Connector;
 
 export const tool = <A>(t: Tool<A>): Tool<A> => t;

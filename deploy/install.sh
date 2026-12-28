@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installation de Jarvis sur le VPS. À relire puis lancer : sudo bash deploy/install.sh
 # Idempotent. Touche uniquement : utilisateur jarvis, /opt/jarvis, /opt/jarvis-voice (voix Kokoro), /etc/jarvis, /var/lib/jarvis,
-# trois unités systemd jarvis*, et le port 8444 de « tailscale serve ».
+# trois unités systemd jarvis*, et le port 8444 de « tailscale serve ». agents-setup.sh redémarre aussi la passerelle Hermes.
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "À lancer avec sudo." >&2; exit 1; }
@@ -81,3 +81,6 @@ tailscale serve --bg --https=8444 http://127.0.0.1:3300
 sleep 3
 curl -fsS -H 'Host: 127.0.0.1:3300' http://127.0.0.1:3300/api/health && echo
 echo "Installé. Étapes suivantes : voir $APP/README.md (connexion Codex, puis les clés)."
+
+# Agents Hermes (Edith, Friday, Leaddev, Ultron). Un échec ici ne défait pas l'installation.
+bash "$APP"/deploy/agents-setup.sh || echo "ATTENTION : accès aux agents non configuré." >&2

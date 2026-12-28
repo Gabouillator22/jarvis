@@ -50,6 +50,9 @@ export interface Initiative {
   pending: number;
 }
 
+export interface ConversationSummary { id: string; title: string; at: string }
+export interface AgentInfo { id: string; name: string; ok: boolean }
+
 export interface ConnectorStatus { id: string; label: string; state: 'ok' | 'error' | 'off'; detail?: string }
 
 export interface Status {
@@ -70,7 +73,7 @@ export interface Dashboard {
   priorities: { title: string; meta?: string; source: string }[];
 }
 
-export type Command = 'mute' | 'unmute' | 'stop' | 'orb' | 'chat';
+export type Command = 'mute' | 'unmute' | 'stop' | 'orb' | 'chat' | 'agents' | 'new';
 
 export type ClientMessage =
   | { t: 'text'; text: string; voice?: boolean }
@@ -86,14 +89,19 @@ export type ClientMessage =
   | { t: 'forget'; id: number }
   /** Page au premier plan : sinon les alertes partent aussi sur Telegram. */
   | { t: 'visible'; value: boolean }
-  | { t: 'audio_started'; messageId: string; ms: number };
+  | { t: 'audio_started'; messageId: string; ms: number }
+  /** `auto` : ouverture de la page, sans effet si Jarvis est en train de répondre. */
+  | { t: 'new_chat'; auto?: boolean }
+  | { t: 'open_chat'; id: string };
 
 export type ServerMessage =
-  | { t: 'snapshot'; messages: ChatMessage[]; actions: Action[]; memories: Memory[]; status: Status; dashboard: Dashboard; state: OrbState }
+  | { t: 'snapshot'; conversationId: string; messages: ChatMessage[]; actions: Action[]; memories: Memory[]; status: Status; dashboard: Dashboard; state: OrbState }
   | { t: 'state'; state: OrbState }
   | { t: 'message'; message: ChatMessage }
   | { t: 'delta'; id: string; text: string }
-  | { t: 'tool'; callId: string; connector: string; phase: 'start' | 'end'; ok?: boolean }
+  | { t: 'conversation'; id: string; messages: ChatMessage[] }
+  /** `agent` : sous-agent lancé par Jarvis, `label` dit sur quoi il travaille. */
+  | { t: 'tool'; callId: string; connector: string; phase: 'start' | 'end'; ok?: boolean; agent?: boolean; label?: string }
   | { t: 'action'; action: Action }
   | { t: 'memories'; memories: Memory[] }
   | { t: 'status'; status: Status }

@@ -243,7 +243,7 @@ export class Initiatives {
       block('calendar, next 48 h', soon.map(view)),
       block('your notes', db.prepare('select text, source, created_at from notes order by id desc limit 30').all()),
       block('facts he asked you to remember', this.d.memories.list(30).map((m) => m.content)),
-      block('recent conversation', this.d.conversation.history(12).map((m) => ({ role: m.role, at: m.createdAt, text: scrub(m.text).slice(0, 300) }))),
+      block('recent conversation', this.d.conversation.recent(12).map((m) => ({ role: m.role, at: m.createdAt, text: scrub(m.text).slice(0, 300) }))),
       block('already raised in the last 14 days, do not repeat', told),
       block('his verdicts on past ideas, learn his taste', rated),
     ].filter(Boolean).join('\n');

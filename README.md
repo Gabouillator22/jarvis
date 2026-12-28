@@ -18,6 +18,7 @@ Données et secrets : `~/.jarvis/` (jamais dans le dépôt). Saisir une clé : `
 
 | Fonction | Variables | Où les obtenir |
 |---|---|---|
+| Agents Hermes (Edith, Friday, Leaddev, Ultron) | `JARVIS_AGENT_KEY_*`, posées par `deploy/agents-setup.sh` | rien à saisir |
 | Endurance | `ENDURANCE_MCP_TOKEN` | jeton brut de `scripts/create-access.mjs` (dépôt Endurance) |
 | Transcription | `OPENAI_API_KEY` | platform.openai.com, avec un plafond de 4 $/mois réglé dans la console |
 | Voix | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | elevenlabs.io (Starter) ; choisir avec `scripts/voices.mjs` |

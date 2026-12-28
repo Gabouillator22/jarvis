@@ -59,7 +59,7 @@ describe('voix et muet', () => {
   it('accuse réception tout de suite quand il faut consulter un outil', async () => {
     const w = await world(async (_i, events) => { events.onDelta('Two meetings, sir.'); return ''; });
     await w.conversation.submit({ text: 'What is on my calendar today?', channel: 'voice', sink: () => {} });
-    expect(w.spoken).toEqual(['One moment, sir.', 'Two meetings, sir.']);
+    expect(w.spoken).toEqual(['Let me look at your calendar.', 'Two meetings, sir.']);
     w.spoken.length = 0;
     await w.conversation.submit({ text: 'What is on my calendar today?', channel: 'text', sink: () => {} });
     expect(w.spoken).toEqual(['Two meetings, sir.']);

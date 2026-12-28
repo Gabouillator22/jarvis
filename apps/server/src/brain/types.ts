@@ -6,7 +6,9 @@ export interface TurnInput {
   /** Ajouté seulement si le fil vient d'être créé. */
   history: () => string;
 }
-export interface TurnEvents { onDelta: (text: string) => void; onWebSearch: () => void }
+/** Étape faite hors de la gateway (web, skill, sous-agent) : pour l'affichage seulement. */
+export interface Step { id: string; connector: string; phase: 'start' | 'end'; agent?: boolean; label?: string }
+export interface TurnEvents { onDelta: (text: string) => void; onWebSearch: () => void; onStep?: (step: Step) => void }
 export interface Brain {
   status(): { ok: boolean; detail?: string; model?: string };
   quota(): Quota | undefined;

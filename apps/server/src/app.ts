@@ -5,6 +5,7 @@ import Fastify, { type FastifyRequest } from 'fastify';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
+import { agents } from './agents.js';
 import type { Brain } from './brain/types.js';
 import { command } from './commands.js';
 import type { Initiatives } from './initiative.js';
@@ -51,6 +52,8 @@ const clientMessage = z.discriminatedUnion('t', [
   z.object({ t: z.literal('undo'), id: z.string() }),
   z.object({ t: z.literal('forget'), id: z.number().int() }),
   z.object({ t: z.literal('visible'), value: z.boolean() }),
+  z.object({ t: z.literal('new_chat'), auto: z.boolean().optional() }),
+  z.object({ t: z.literal('open_chat'), id: z.string().max(60) }),
   z.object({ t: z.literal('audio_started'), messageId: z.string(), ms: z.number().min(0).max(120_000) }),
 ]);
 
@@ -154,6 +157,8 @@ export async function buildApp(d: AppDeps) {
     await apply();
     return view();
   });
+  app.get('/api/conversations', async (req, reply) => (authed(req) ? { conversations: d.conversation.list() } : reply.code(401).send({ error: 'non autorisé' })));
+  app.get('/api/agents', async (req, reply) => (authed(req) ? { agents: await agents(config) } : reply.code(401).send({ error: 'non autorisé' })));
   // Initiative : ce que Jarvis aurait dit, à noter par Gabriel.
   const initiative = () => d.initiative!.view();
   app.get('/api/initiative', async (req, reply) => {
@@ -227,7 +232,7 @@ export async function buildApp(d: AppDeps) {
     const send = (m: ServerMessage) => { if (socket.readyState === 1) socket.send(JSON.stringify(m)); };
     clients.add(send);
     socket.on('close', () => { clients.delete(send); visible.delete(send); });
-    send({ t: 'snapshot', messages: d.conversation.history(), actions: d.gateway.actions(), memories: d.memories.list(), status: status(), dashboard: board, state: d.conversation.getState() });
+    send({ t: 'snapshot', conversationId: d.conversation.id, messages: d.conversation.history(), actions: d.gateway.actions(), memories: d.memories.list(), status: status(), dashboard: board, state: d.conversation.getState() });
     refreshBoard();
     // Fil préchauffé dès l'ouverture de la page.
     d.brain.prewarm().then(pushStatus).catch(pushStatus);
@@ -235,7 +240,8 @@ export async function buildApp(d: AppDeps) {
     const turn = async (text: string, channel: 'voice' | 'text', latency?: Record<string, number>) => {
       const name = command(text);
       if (name) {
-        if (name !== 'orb' && name !== 'chat') d.conversation.interrupt();
+        if (!['orb', 'chat', 'agents'].includes(name)) d.conversation.interrupt();
+        if (name === 'new') d.conversation.start();
         send({ t: 'command', name });
         return send({ t: 'state', state: 'idle' });
       }
@@ -280,6 +286,8 @@ export async function buildApp(d: AppDeps) {
           case 'edit': report(d.gateway.edit(m.id, m.args)); break;
           case 'undo': report(await d.gateway.undo(m.id)); break;
           case 'forget': d.memories.forget(m.id); broadcast({ t: 'memories', memories: d.memories.list() }); break;
+          case 'new_chat': d.conversation.start(m.auto); break;
+          case 'open_chat': d.conversation.open(m.id); break;
           case 'audio_started': d.conversation.audioStarted(m.messageId, m.ms); break;
         }
       })().catch((e: Error) => {

@@ -10,6 +10,7 @@ const TOPICS: [prefix: RegExp, words: RegExp][] = [
   [/^calendar/, /calendar|agenda|meeting|appointment|schedule|event|today|tomorrow|week|rendez|réunion|demain|aujourd/i],
   [/^drive/, /drive|file|document|sheet|fichier/i],
   [/^notion/, /notion|page|note/i],
+  [/^agent/, /agent|edith|friday|lead ?dev|ultron|team|équipe/i],
   [/^endurance/, /endurance|task|goal|project|priorit|tâche|objectif/i],
   [/^github/, /github|issue|pull request|repo/i],
   [/^slack/, /slack|channel/i],
@@ -91,6 +92,7 @@ export class SpareBrain implements Brain {
   private async search(asked: string, events: TurnEvents, signal: AbortSignal) {
     // Le résultat vient de pages tierces : les écritures de ce tour attendront un clic.
     events.onWebSearch();
+    events.onStep?.({ id: 'web', connector: 'web', phase: 'start' });
     try {
       const res = await this.f('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),

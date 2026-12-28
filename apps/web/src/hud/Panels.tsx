@@ -1,4 +1,5 @@
-import { send, setSettings, useStore } from '../store';
+import { send, useStore } from '../store';
+import { toolName } from '../labels';
 
 export const when = (iso: string) => {
   const d = new Date(iso);
@@ -7,107 +8,68 @@ export const when = (iso: string) => {
 };
 const DONE: Record<string, string> = { done: 'fait', failed: 'échec', rejected: 'refusée', undone: 'annulée', executing: 'en cours', approved: 'en cours' };
 
-export function TopBar({ onPanels, onConnections, onVoice, onInitiative }: { onPanels: () => void; onConnections: () => void; onVoice: () => void; onInitiative: () => void }) {
-  const status = useStore((s) => s.status);
-  const connected = useStore((s) => s.connected);
-  return (
-    <header className="topbar">
-      <span className="brand">JARVIS</span>
-      {!connected && <span className="pill bad">hors ligne</span>}
-      {status && (
-        <>
-          <span className={`pill ${status.brain.ok ? 'ok' : 'bad'}`} title={status.brain.detail}>{status.brain.ok ? status.brain.model : `cerveau : ${status.brain.detail}`}</span>
-          {status.quota && <span className={`pill ${Math.max(status.quota.fiveHourPct, status.quota.weekPct) > 80 ? 'warn' : ''}`}>quota 5 h {status.quota.fiveHourPct} % · sem. {status.quota.weekPct} %</span>}
-          <span className="pill">API {status.cost.monthUsd.toFixed(2)} / {status.cost.capUsd} $</span>
-          {status.cost.ttsChars > 0 && <span className="pill">voix {Math.round((status.cost.ttsChars / status.cost.ttsCharCap) * 100)} %</span>}
-          {status.ttsNotice && <span className="pill warn">{status.ttsNotice}</span>}
-          <span className="connectors">
-            {status.connectors.filter((c) => c.state !== 'off' && !(c.id === 'mac' && c.state === 'error')).map((c) => (
-              <span key={c.id} className={`pill conn ${c.state}`} title={c.detail ?? 'connecté'}>{c.label}{c.state === 'error' ? ' · en panne' : ''}</span>
-            ))}
-            {status.tts === 'browser' && !status.ttsNotice && <span className="pill warn">voix de secours</span>}
-          </span>
-        </>
-      )}
-      <ViewSwitch />
-      <button className="connections-toggle" onClick={onInitiative}>Initiative</button>
-      <button className="connections-toggle" onClick={onVoice}>Réglages voix</button>
-      <button className="connections-toggle" onClick={onConnections}>Connexions</button>
-      <button className="panels-toggle" onClick={onPanels}>Infos</button>
-    </header>
-  );
-}
-
-function ViewSwitch() {
-  const view = useStore((s) => s.settings.view);
-  return <button className="connections-toggle" title="Touche V" onClick={() => setSettings({ view: view === 'orb' ? 'chat' : 'orb' })}>{view === 'orb' ? 'Messages' : 'Orbe'}</button>;
-}
-
-export function LeftPanel() {
+export function Today({ max = 5 }: { max?: number }) {
   const dashboard = useStore((s) => s.dashboard);
-  const memories = useStore((s) => s.memories);
+  if (!dashboard?.next && !dashboard?.priorities.length) return <p className="meta">Rien de prévu pour l’instant.</p>;
   return (
-    <aside className="side left">
-      {dashboard?.next && (
-        <section>
-          <h2>Prochaine échéance</h2>
-          <p className="big">{dashboard.next.title}</p>
-          <p className="meta">{when(dashboard.next.when)} · {dashboard.next.source}</p>
-        </section>
-      )}
-      {Boolean(dashboard?.priorities.length) && (
-        <section>
-          <h2>Priorités</h2>
-          <ol>{dashboard!.priorities.map((p) => <li key={p.title}>{p.title}<span className="meta">{[p.meta, p.source].filter(Boolean).join(' · ')}</span></li>)}</ol>
-        </section>
-      )}
-      {memories.length > 0 && (
-        <section>
-          <h2>Retenu</h2>
-          <ul>
-            {memories.slice(0, 6).map((m) => (
-              <li key={m.id}>
-                {m.content}
-                <span className="meta">{m.source} · {m.createdAt.slice(0, 10)}</span>
-                <button className="link" onClick={() => send({ t: 'forget', id: m.id })}>Oublier</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </aside>
+    <>
+      {dashboard.next && <p className="lead">{dashboard.next.title}<span className="meta">{when(dashboard.next.when)}, {dashboard.next.source}</span></p>}
+      <ul>{dashboard.priorities.slice(0, max).map((p) => <li key={p.title}>{p.title}<span className="meta">{[p.meta, p.source].filter(Boolean).join(', ')}</span></li>)}</ul>
+    </>
   );
 }
 
-export function RightPanel() {
-  const actions = useStore((s) => s.actions);
-  const tools = useStore((s) => s.tools);
-  const status = useStore((s) => s.status);
-  const past = actions.filter((a) => a.status !== 'proposed').slice(0, 8);
-  const running = Object.values(tools);
-  if (!past.length && !running.length) return <aside className="side right" />;
+export function Memories() {
+  const memories = useStore((s) => s.memories);
+  if (!memories.length) return <p className="meta">Dis « remember that… » et il s’en souviendra.</p>;
   return (
-    <aside className="side right">
-      {running.length > 0 && (
-        <section>
-          <h2 className="warm-text">En cours</h2>
-          <ul>{running.map((id, i) => <li key={i}>{status?.connectors.find((c) => c.id === id)?.label ?? id}</li>)}</ul>
-        </section>
-      )}
-      {past.length > 0 && (
-        <section>
-          <h2>Activité</h2>
-          <ul>
-            {past.map((a) => (
-              <li key={a.id}>
-                {a.title}
-                <span className={`meta ${a.status === 'failed' ? 'bad-text' : ''}`}>{DONE[a.status]}{a.status === 'failed' && a.result ? ` : ${a.result}` : ''}</span>
-                {a.undoable && <button className="link" onClick={() => send({ t: 'undo', id: a.id })}>Annuler</button>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </aside>
+    <ul>{memories.slice(0, 8).map((m) => (
+      <li key={m.id}>{m.content}<span className="meta">{m.source}, {m.createdAt.slice(0, 10)}<button className="link" onClick={() => send({ t: 'forget', id: m.id })}>Oublier</button></span></li>
+    ))}</ul>
+  );
+}
+
+/** Ce qui tourne maintenant, puis les dernières étapes et actions. */
+export function Activity({ max = 8 }: { max?: number }) {
+  const { actions, tools, recent, status } = useStore();
+  const past = actions.filter((a) => a.status !== 'proposed').slice(0, max);
+  const running = Object.entries(tools);
+  if (!past.length && !running.length && !recent.length) return <p className="meta">Aucune étape depuis l’ouverture.</p>;
+  return (
+    <ul>
+      {running.map(([id, t]) => <li key={id} className="live">{toolName(t, status)}<span className="meta">en cours</span></li>)}
+      {recent.slice(0, 4).map((t) => <li key={t.id}>{toolName(t, status)}<span className="meta">{t.agent ? 'sous-agent terminé' : 'consulté'}</span></li>)}
+      {past.map((a) => (
+        <li key={a.id}>{a.title}<span className={`meta ${a.status === 'failed' ? 'bad-text' : ''}`}>{DONE[a.status]}{a.status === 'failed' && a.result ? ` : ${a.result}` : ''}
+          {a.undoable && <button className="link" onClick={() => send({ t: 'undo', id: a.id })}>Annuler</button>}</span></li>
+      ))}
+    </ul>
+  );
+}
+
+export function Connectors() {
+  const { status, tools } = useStore();
+  const busy = new Set(Object.values(tools).map((t) => t.connector));
+  const list = status?.connectors.filter((c) => c.state !== 'off') ?? [];
+  if (!list.length) return <p className="meta">Aucune application connectée.</p>;
+  return (
+    <ul className="dots">{list.map((c) => (
+      <li key={c.id} data-state={busy.has(c.id) ? 'live' : c.state} title={c.detail}>{c.label}<span className="meta">{busy.has(c.id) ? 'consulté en ce moment' : c.state === 'error' ? 'en panne' : 'prêt'}</span></li>
+    ))}</ul>
+  );
+}
+
+export function Health() {
+  const status = useStore((s) => s.status);
+  if (!status) return <p className="meta">En attente du serveur.</p>;
+  const { quota, cost, brain } = status;
+  return (
+    <dl className="health">
+      <div><dt>Modèle</dt><dd className={brain.ok ? '' : 'bad-text'}>{brain.ok ? brain.model : brain.detail}</dd></div>
+      {quota && <div><dt>Quota ChatGPT, 5 h</dt><dd>{quota.fiveHourPct} %</dd></div>}
+      {quota && <div><dt>Quota ChatGPT, semaine</dt><dd>{quota.weekPct} %</dd></div>}
+      <div><dt>API ce mois-ci</dt><dd>{cost.monthUsd.toFixed(2)} sur {cost.capUsd} $</dd></div>
+      <div><dt>Voix</dt><dd>{status.tts === 'browser' ? 'secours du navigateur' : status.tts}</dd></div>
+    </dl>
   );
 }

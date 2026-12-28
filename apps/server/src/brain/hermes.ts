@@ -7,6 +7,22 @@ const HERMES = `Tu tournes dans Hermes : tes skills, ta mémoire et tes agents s
 const PROVIDER_ERROR = /rate.?limited every one of|usage limit has been reached|Provider said:\s*HTTP \d{3}|hermes fallback add/i;
 const HELD_CHARS = 120;
 
+/** Outils propres à Hermes, traduits pour l'écran. Ceux de la gateway s'annoncent eux-mêmes. */
+function step(item: any, events: TurnEvents) {
+  const id = item?.call_id ?? item?.id;
+  if (!id || !events.onStep) return;
+  if (item.type === 'function_call_output') return events.onStep({ id, connector: '', phase: 'end' });
+  const name = String(item.name ?? '');
+  if (item.type !== 'function_call' || !name || /^mcp_+jarvis/i.test(name)) return;
+  if (/delegate/i.test(name)) {
+    let goal: unknown;
+    try { const a = JSON.parse(item.arguments || '{}'); goal = a.goal ?? a.tasks?.[0]?.goal; } catch { /* arguments encore incomplets */ }
+    return events.onStep({ id, connector: 'subagent', phase: 'start', agent: true, label: typeof goal === 'string' ? goal.slice(0, 80) : undefined });
+  }
+  const mcp = /^mcp_+([a-z]+)/i.exec(name)?.[1]?.toLowerCase();
+  events.onStep({ id, connector: mcp ?? (/web|browser/i.test(name) ? 'web' : /skill/i.test(name) ? 'skills' : /memory|session/i.test(name) ? 'memory' : name), phase: 'start' });
+}
+
 /** Hermes comme cerveau, par son API locale /v1/responses en flux. */
 export class HermesBrain implements Brain {
   private previous?: string;
@@ -76,6 +92,7 @@ export class HermesBrain implements Brain {
           if (!line.startsWith('data:')) continue;
           let e: any;
           try { e = JSON.parse(line.slice(5)); } catch { continue; }
+          if (/^response\.output_item\./.test(e.type ?? '')) step(e.item, events);
           if (e.type === 'response.output_text.delta') receive(e.delta);
           // Tout contenu venu du web rend le tour méfiant, comme avec la recherche de Codex.
           else if (e.type === 'response.output_item.added' && e.item?.type === 'function_call' && /web|browser|^mcp_+(?!jarvis)/i.test(e.item.name ?? '')) events.onWebSearch();

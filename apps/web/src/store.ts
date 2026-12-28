@@ -6,6 +6,8 @@ import { readSettings, saveSettings, type Settings } from './voice/settings';
 import type { Mic } from './voice/mic';
 import { encodeWav } from './voice/wakeword';
 
+export interface Tool { connector: string; agent?: boolean; label?: string }
+
 interface State {
   connected: boolean;
   serverState: OrbState;
@@ -22,7 +24,10 @@ interface State {
   memories: Memory[];
   status?: Status;
   dashboard?: Dashboard;
-  tools: Record<string, string>;
+  conversationId?: string;
+  /** Étapes en cours, puis les dernières terminées. */
+  tools: Record<string, Tool>;
+  recent: (Tool & { id: string })[];
   error?: string;
   settings: Settings;
 }
@@ -31,7 +36,7 @@ const readMuted = () => { try { return localStorage.getItem('jarvis.muted') === 
 
 export const useStore = create<State>(() => ({
   connected: false, serverState: 'idle', listening: false, speaking: false, micOn: false, micBusy: false, needsGesture: false, wakeTrained: false,
-  muted: readMuted(), settings: readSettings(), messages: [], actions: [], memories: [], tools: {},
+  muted: readMuted(), settings: readSettings(), messages: [], actions: [], memories: [], tools: {}, recent: [],
 }));
 const set = useStore.setState;
 
@@ -52,6 +57,8 @@ applyEngine();
 let mic: Mic | undefined;
 let socket: WebSocket | undefined;
 let retry = 0;
+/** Ouvrir ou recharger la page commence une conversation neuve ; une simple reconnexion garde le fil. */
+let fresh = true;
 let speechEnd = 0;
 
 export function orbState(s: State): OrbState {
@@ -91,8 +98,10 @@ function notify(text: string) {
 function handle(m: ServerMessage) {
   switch (m.t) {
     case 'snapshot':
-      set({ messages: m.messages, actions: m.actions, memories: m.memories, status: m.status, dashboard: m.dashboard, serverState: m.state });
+      set({ conversationId: m.conversationId, messages: fresh ? [] : m.messages, actions: m.actions, memories: m.memories, status: m.status, dashboard: m.dashboard, serverState: m.state });
+      if (fresh) { fresh = false; send({ t: 'new_chat', auto: true }); }
       break;
+    case 'conversation': set({ conversationId: m.id, messages: m.messages }); break;
     case 'state': set({ serverState: m.state }); break;
     case 'message':
       set((s) => ({ messages: upsert(s.messages, m.message) }));
@@ -108,15 +117,17 @@ function handle(m: ServerMessage) {
     case 'dashboard': set({ dashboard: m.dashboard }); break;
     case 'tool': set((s) => {
       const tools = { ...s.tools };
-      if (m.phase === 'start') tools[m.callId] = m.connector;
-      else delete tools[m.callId];
-      return { tools };
+      if (m.phase === 'start') { tools[m.callId] = { connector: m.connector, agent: m.agent, label: m.label ?? tools[m.callId]?.label }; return { tools }; }
+      const done = tools[m.callId];
+      delete tools[m.callId];
+      return { tools, recent: done ? [{ ...done, id: m.callId }, ...s.recent.filter((r) => r.id !== m.callId)].slice(0, 6) : s.recent };
     }); break;
     case 'audio': if (!useStore.getState().muted) player.audio(m.messageId, m.seq, m.data); break;
     case 'say': if (!useStore.getState().muted) player.say(m.messageId, m.seq, m.text); break;
     case 'command':
       if (m.name === 'mute' || m.name === 'unmute') setMuted(m.name === 'mute');
       else if (m.name === 'stop') { player.stop(); set({ speaking: false }); }
+      else if (m.name === 'new') player.stop();
       else setSettings({ view: m.name });
       break;
     case 'stop_audio': player.stop(); set({ speaking: false }); break;
@@ -146,16 +157,25 @@ export function connect() {
 export function sendText(text: string) {
   player.unlock();
   interrupt();
+  set({ serverState: 'thinking', error: undefined });
   send({ t: 'text', text });
 }
 
 export function interrupt() {
   const s = useStore.getState();
-  if (!s.speaking && s.serverState !== 'thinking' && s.serverState !== 'working') return;
+  if (!s.speaking && !player.speaking && s.serverState !== 'thinking' && s.serverState !== 'working') return;
   player.stop();
   set({ speaking: false });
   send({ t: 'interrupt' });
 }
+
+export const isBusy = () => {
+  const s = useStore.getState();
+  return s.speaking || player.speaking || s.serverState === 'thinking' || s.serverState === 'working';
+};
+export function cancelListening() { mic?.listener.cancel(); }
+export function newChat() { player.stop(); set({ speaking: false, messages: [] }); send({ t: 'new_chat' }); }
+export function openChat(id: string) { player.stop(); set({ speaking: false }); send({ t: 'open_chat', id }); setSettings({ view: 'chat' }); }
 
 export const toggleMute = () => setMuted(!useStore.getState().muted);
 

@@ -224,7 +224,7 @@ export class CodexBrain implements Brain {
         item = p.itemId;
         text += delta;
         events.onDelta(delta);
-      } else if (method === 'item/started' && p.item?.type === 'webSearch') events.onWebSearch();
+      } else if (method === 'item/started' && p.item?.type === 'webSearch') { events.onWebSearch(); events.onStep?.({ id: p.item.id ?? 'web', connector: 'web', phase: 'start' }); }
       else if (method === 'turn/completed') finish(p.turn.status === 'interrupted', p.turn.status === 'failed' ? (p.turn.error?.message ?? 'échec du tour') : undefined);
     };
     this.listeners.add(listener);

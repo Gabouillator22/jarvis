@@ -4,6 +4,8 @@ import { send } from '../store';
 
 const show = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : JSON.stringify(v));
 
+const FIELDS: Record<string, string> = { to: 'À', cc: 'Copie', subject: 'Objet', body: 'Message', summary: 'Titre', title: 'Titre', start: 'Début', end: 'Fin', attendees: 'Invités', content: 'Contenu', description: 'Description', location: 'Lieu' };
+
 /** Carte orange : le contenu exact, validé par clic. */
 export function ActionCard({ action }: { action: Action }) {
   const [draft, setDraft] = useState<Record<string, string>>();
@@ -25,10 +27,10 @@ export function ActionCard({ action }: { action: Action }) {
       <dl>
         {Object.entries(action.args).map(([key, value]) => (
           <div key={key}>
-            <dt>{key}</dt>
+            <dt>{FIELDS[key] ?? key}</dt>
             <dd>
               {draft && (typeof value === 'string' || Array.isArray(value))
-                ? <textarea aria-label={key} rows={key === 'body' ? 8 : 1} value={draft[key] ?? show(value)} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+                ? <textarea aria-label={FIELDS[key] ?? key} rows={key === 'body' ? 8 : 1} value={draft[key] ?? show(value)} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
                 : show(value)}
             </dd>
           </div>
